@@ -204,7 +204,7 @@ TEST_F(SceneLoaderTest, SaveSceneRoundTrip)
 
   const std::filesystem::path tempFile =
     std::filesystem::temp_directory_path() /
-    "emengine_scene_loader_roundtrip_test.yaml";
+    "hastur_scene_loader_roundtrip_test.yaml";
 
   loader->saveScene(tempFile.string().c_str());
 
@@ -250,7 +250,7 @@ TEST_F(SceneLoaderTest, SaveSceneThrowsOnUnsetLightingComponent)
 
   const std::filesystem::path tempFile =
     std::filesystem::temp_directory_path() /
-    "emengine_scene_loader_throw_test.yaml";
+    "hastur_scene_loader_throw_test.yaml";
 
   EXPECT_THROW(loader->saveScene(tempFile.string().c_str()),
                std::logic_error);

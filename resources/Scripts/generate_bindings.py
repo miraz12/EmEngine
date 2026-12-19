@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-EmEngine C++/C# Binding Generator
+Hastur C++/C# Binding Generator
 
 This script automatically generates C# P/Invoke declarations from C++ extern "C" functions.
 It parses C++ header and source files to find exported functions and creates corresponding
@@ -293,7 +293,7 @@ class CppParser:
 class CSharpGenerator:
     """Generates C# P/Invoke code from parsed C++ functions."""
     
-    def __init__(self, namespace: str = "EmEngine.Bindings"):
+    def __init__(self, namespace: str = "Hastur.Bindings"):
         self.namespace = namespace
         
     def generate(self, functions: List[ExternFunction]) -> str:
@@ -372,7 +372,7 @@ def main():
                        default="src/Game/Generated",
                        help="Output directory for generated C# files")
     parser.add_argument("--namespace",
-                       default="EmEngine.Bindings",
+                       default="Hastur.Bindings",
                        help="C# namespace for generated code")
     parser.add_argument("--output-file",
                        default="EngineBindings.cs",
@@ -391,7 +391,7 @@ def main():
     source_dirs = [str(project_root / src_dir) for src_dir in args.source_dirs]
     output_dir = project_root / args.output_dir
     if args.verbose:
-        print("EmEngine Binding Generator")
+        print("Hastur Binding Generator")
         print(f"Scanning directories: {source_dirs}")
         print(f"Output: {output_dir / args.output_file}")
         print()

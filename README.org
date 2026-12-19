@@ -1,5 +1,5 @@
 #+title: Readme
-* Dagon
+* Hastur
 ** Build instructions:
 *** Get avalible presets
 #+BEGIN_SRC bash

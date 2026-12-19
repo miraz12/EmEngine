@@ -87,7 +87,7 @@ Window::open()
 {
 
   std::cout << "[window] Open" << std::endl;
-  m_window = glfwCreateWindow(m_width, m_height, "Dagon", NULL, NULL);
+  m_window = glfwCreateWindow(m_width, m_height, "Hastur", NULL, NULL);
   if (m_window == NULL) {
     std::cout << "Failed to create GLFW window" << std::endl;
     glfwTerminate();

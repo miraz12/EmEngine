@@ -31,7 +31,7 @@ endif()
 
 set(CMAKE_COLOR_DIAGNOSTICS ON)
 
-project(emEngine)
+project(Hastur)
 # Generate compile_commands.json for LSP
 if(LINUX)
   set(CMAKE_CXX_COMPILER_LAUNCHER ccache)

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.10)
-project(EmEngineTests)
+project(HasturTests)
 
 # exts/CMakeLists.txt force-sets CMAKE_RUNTIME_OUTPUT_DIRECTORY to
 # resources/lib via the cache. Override it here so test binaries land in the
@@ -7,44 +7,44 @@ project(EmEngineTests)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}" CACHE PATH "" FORCE)
 
 # Add source files
-add_executable(emengine_tests component_tests.cpp ecs_tests.cpp core_tests.cpp
+add_executable(hastur_tests component_tests.cpp ecs_tests.cpp core_tests.cpp
                               scene_tests.cpp scene_loader_tests.cpp
                               skeleton_pose_tests.cpp)
 
-set_property(TARGET emengine_tests PROPERTY CXX_STANDARD 23)
-set_property(TARGET emengine_tests PROPERTY CXX_STANDARD_REQUIRED ON)
+set_property(TARGET hastur_tests PROPERTY CXX_STANDARD 23)
+set_property(TARGET hastur_tests PROPERTY CXX_STANDARD_REQUIRED ON)
 
-target_precompile_headers(emengine_tests PUBLIC
+target_precompile_headers(hastur_tests PUBLIC
                           ${CMAKE_SOURCE_DIR}/src/Engine/engine_pch.hpp)
 
 # Link libraries
-target_link_libraries(emengine_tests gtest gmock gtest_main Engine exts)
+target_link_libraries(hastur_tests gtest gmock gtest_main Engine exts)
 
-target_include_directories(emengine_tests SYSTEM
+target_include_directories(hastur_tests SYSTEM
                            PUBLIC ${CMAKE_SOURCE_DIR}/src/Engine)
 
 # Add tests
-add_test(NAME ComponentTests COMMAND emengine_tests
+add_test(NAME ComponentTests COMMAND hastur_tests
                                      --gtest_filter=*ComponentTest*)
-add_test(NAME ECSTests COMMAND emengine_tests --gtest_filter=*ECSManagerTest*)
-add_test(NAME CoreTests COMMAND emengine_tests
+add_test(NAME ECSTests COMMAND hastur_tests --gtest_filter=*ECSManagerTest*)
+add_test(NAME CoreTests COMMAND hastur_tests
                                 --gtest_filter=*CoreTest*:*ComponentPoolTest*:*PerformanceTest*)
 # Fixture class is SceneManagementTest, not SceneTest.
-add_test(NAME SceneTests COMMAND emengine_tests
+add_test(NAME SceneTests COMMAND hastur_tests
                                  --gtest_filter=*SceneManagementTest*)
-add_test(NAME SingletonTests COMMAND emengine_tests
+add_test(NAME SingletonTests COMMAND hastur_tests
                                      --gtest_filter=*SingletonTest*)
-add_test(NAME EntityStressTests COMMAND emengine_tests
+add_test(NAME EntityStressTests COMMAND hastur_tests
                                         --gtest_filter=*EntityStressTest*)
-add_test(NAME ECSIterationTests COMMAND emengine_tests
+add_test(NAME ECSIterationTests COMMAND hastur_tests
                                         --gtest_filter=*ECSIterationTest*)
 
-add_test(NAME SkeletonPoseTests COMMAND emengine_tests
+add_test(NAME SkeletonPoseTests COMMAND hastur_tests
                                        --gtest_filter=*SkeletonPoseTest*)
 
 # Loads YAML fixtures by a path relative to the repo root, so — like
 # VisualTests below — it needs an explicit working directory.
-add_test(NAME SceneLoaderTests COMMAND emengine_tests
+add_test(NAME SceneLoaderTests COMMAND hastur_tests
                                        --gtest_filter=*SceneLoaderTest*)
 set_tests_properties(SceneLoaderTests PROPERTIES
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")

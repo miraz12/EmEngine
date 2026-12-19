@@ -1,6 +1,6 @@
 using System;
 using System.Numerics;
-using EmEngine.Bindings;
+using Hastur.Bindings;
 
 namespace Entities
 {

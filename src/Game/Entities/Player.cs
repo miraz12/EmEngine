@@ -1,5 +1,5 @@
 using System.Numerics;
-using EmEngine.Bindings;
+using Hastur.Bindings;
 using System;
 
 namespace Entities
