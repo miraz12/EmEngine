@@ -73,6 +73,7 @@ if(NOT DEFINED EMSCRIPTEN)
   set(LIBTYPE STATIC CACHE STRING "" FORCE)
   set(ALSOFT_DLOPEN OFF CACHE BOOL "" FORCE)
   set(HAVE_DLFCN_H OFF CACHE BOOL "" FORCE)
+  set(ALSOFT_ENABLE_MODULES OFF CACHE BOOL "" FORCE)
   add_subdirectory(openal-soft)
   target_include_directories(exts SYSTEM INTERFACE openal-soft/include)
   # OpenAL Soft's pkg_check_modules captures PIPEWIRE_LIBRARY_DIRS but doesn't
@@ -117,18 +118,18 @@ disable_warnings(imgui)
 # IMGUIZMO
 add_library(
   imguizmo
-  ImGuizmo/GraphEditor.cpp
-  ImGuizmo/GraphEditor.h
-  ImGuizmo/ImCurveEdit.cpp
-  ImGuizmo/ImCurveEdit.h
-  ImGuizmo/ImGradient.cpp
-  ImGuizmo/ImGradient.h
-  ImGuizmo/ImGuizmo.cpp
-  ImGuizmo/ImGuizmo.h
-  ImGuizmo/ImSequencer.cpp
-  ImGuizmo/ImSequencer.h
-  ImGuizmo/ImZoomSlider.h)
-target_include_directories(imguizmo PUBLIC ImGuizmo imgui)
+  ImGuizmo/src/GraphEditor.cpp
+  ImGuizmo/src/GraphEditor.h
+  ImGuizmo/src/ImCurveEdit.cpp
+  ImGuizmo/src/ImCurveEdit.h
+  ImGuizmo/src/ImGradient.cpp
+  ImGuizmo/src/ImGradient.h
+  ImGuizmo/src/ImGuizmo.cpp
+  ImGuizmo/src/ImGuizmo.h
+  ImGuizmo/src/ImSequencer.cpp
+  ImGuizmo/src/ImSequencer.h
+  ImGuizmo/src/ImZoomSlider.h)
+target_include_directories(imguizmo PUBLIC ImGuizmo/src imgui)
 disable_warnings(imguizmo)
 
 # FreeType

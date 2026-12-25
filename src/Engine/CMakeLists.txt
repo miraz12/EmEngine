@@ -182,6 +182,11 @@ target_include_directories(Engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 
 target_link_libraries(Engine PUBLIC exts)
+
+get_target_property(RMLUI_BACKEND_SOURCES rmlui_backend_GLFW_GL3 INTERFACE_SOURCES)
+set_property(TARGET rmlui_backend_GLFW_GL3 PROPERTY INTERFACE_SOURCES "")
+target_sources(Engine PRIVATE ${RMLUI_BACKEND_SOURCES})
+
 if(DEFINED EMSCRIPTEN)
   target_link_options(Engine PUBLIC -lopenal)
 endif()

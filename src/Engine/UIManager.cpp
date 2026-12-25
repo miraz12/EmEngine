@@ -26,9 +26,7 @@ UIManager::initialize(GLFWwindow* window, int width, int height)
   m_height = height;
 
   // Create system interface
-  auto systemInterface = std::make_unique<SystemInterface_GLFW>();
-  systemInterface->SetWindow(window);
-  m_systemInterface = std::move(systemInterface);
+  m_systemInterface = std::make_unique<SystemInterface_GLFW>(window);
   Rml::SetSystemInterface(m_systemInterface.get());
 
   // Create render interface

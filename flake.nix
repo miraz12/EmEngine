@@ -1,6 +1,6 @@
 {
   inputs = {
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-25.11";
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
     utils.url = "github:numtide/flake-utils";
   };
 
@@ -14,18 +14,19 @@
       system:
       let
         pkgs = import nixpkgs { inherit system; };
+
         deps = with pkgs; [
           zlib
           zlib.dev
           openssl
           icu
           dotnetCorePackages.dotnet_11.sdk
-          xorg.libX11
-          xorg.libXrandr
-          xorg.libXinerama
-          xorg.libXcursor
-          xorg.libXi
-          xorg.libXext
+          libX11
+          libXrandr
+          libXinerama
+          libXcursor
+          libXi
+          libXext
           wayland
           wayland-protocols
           wayland-scanner
@@ -49,7 +50,7 @@
               pipewire
               libpulseaudio
               cmake
-              cmake-language-server
+              # cmake-language-server
               clang-tools
               ccache
               python3
@@ -77,7 +78,7 @@
               export EM_CACHE="/tmp/.emscripten_cache";
               export EMSDK_PATH="$PWD/exts/emsdk";
 
-              export DOTNET_ROOT="${dotnetCorePackages.dotnet_10.sdk}"
+              export DOTNET_ROOT="${dotnetCorePackages.dotnet_11.sdk}"
               export DRI_PRIME=1
               export npm_config_prefix=$PWD/.npm-global
               export PATH=$npm_config_prefix/bin:$PATH
