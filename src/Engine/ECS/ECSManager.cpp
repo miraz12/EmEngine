@@ -10,6 +10,7 @@
 #include "ECS/Components/ParticlesComponent.hpp"
 #include "ECS/Components/PhysicsComponent.hpp"
 #include "ECS/Components/PositionComponent.hpp"
+#include "Graphics/RenderResources.hpp"
 #include "Objects/GltfObject.hpp"
 #include "ResourceManager.hpp"
 #include "Systems/AnimationSystem.hpp"
@@ -171,6 +172,64 @@ ECSManager::setViewport(u32 width, u32 height)
 }
 
 void
+ECSManager::markStaticShadowChange(Entity entity)
+{
+  auto* gfx = getComponent<GraphicsComponent>(entity);
+  auto* obj = gfx ? gfx->m_grapObj.get() : nullptr;
+  if (!obj) {
+    m_staticShadowChanges.push_back(kStaticShadowEverything);
+    return;
+  }
+
+  auto* pos = getComponent<PositionComponent>(entity);
+  glm::mat4 model = pos ? glm::translate(glm::mat4(1.0f), pos->position) *
+                            glm::mat4_cast(pos->rotation) *
+                            glm::scale(glm::mat4(1.0f), pos->scale)
+                        : glm::identity<glm::mat4>();
+
+  // World-space box around every primitive, from the model-space bounds.
+  glm::vec3 lo(std::numeric_limits<float>::max());
+  glm::vec3 hi(std::numeric_limits<float>::lowest());
+  bool any = false;
+  for (u32 nodeIdx = 0; nodeIdx < obj->p_numNodes; nodeIdx++) {
+    if (obj->p_nodes[nodeIdx].mesh < 0) {
+      continue;
+    }
+    glm::mat4 toWorld = model * obj->getMatrix(nodeIdx);
+    Mesh& mesh = obj->p_meshes[obj->p_nodes[nodeIdx].mesh];
+    for (u32 primIdx = 0; primIdx < mesh.numPrims; primIdx++) {
+      const Primitive& prim = mesh.m_primitives[primIdx];
+      if (!prim.m_hasBounds) {
+        m_staticShadowChanges.push_back(kStaticShadowEverything);
+        return;
+      }
+      for (int corner = 0; corner < 8; corner++) {
+        glm::vec3 local((corner & 1) ? prim.m_boundsMax.x : prim.m_boundsMin.x,
+                        (corner & 2) ? prim.m_boundsMax.y : prim.m_boundsMin.y,
+                        (corner & 4) ? prim.m_boundsMax.z : prim.m_boundsMin.z);
+        glm::vec3 world = glm::vec3(toWorld * glm::vec4(local, 1.0f));
+        lo = glm::min(lo, world);
+        hi = glm::max(hi, world);
+        any = true;
+      }
+    }
+  }
+  if (any) {
+    m_staticShadowChanges.emplace_back((lo + hi) * 0.5f,
+                                       glm::length(hi - lo) * 0.5f);
+  }
+}
+
+void
+ECSManager::markIfStaticShadowCaster(Entity entity)
+{
+  if (auto* gfx = getComponent<GraphicsComponent>(entity);
+      gfx && gfx->staticShadowCaster) {
+    markStaticShadowChange(entity);
+  }
+}
+
+void
 ECSManager::reset()
 {
   // Clear all entities
@@ -192,6 +251,9 @@ ECSManager::reset()
   // Reset entity counter
   m_entityCount = 1;
 
+  // Every static shadow caster is gone: cached point shadow maps are stale.
+  m_staticShadowChanges.assign(1, kStaticShadowEverything);
+
   // Clear entity ID reuse queue
   while (!m_availableEntityIds.empty()) {
     m_availableEntityIds.pop();
@@ -210,6 +272,11 @@ ECSManager::destroyEntity(Entity entity)
   auto entityIt = std::ranges::find(m_entities, entity);
   if (entityIt == m_entities.end()) {
     return; // Entity doesn't exist
+  }
+
+  if (auto* gfx = getComponent<GraphicsComponent>(entity);
+      gfx && gfx->staticShadowCaster) {
+    markStaticShadowChange(entity);
   }
 
   // Remove the entity from the active entities list
@@ -242,10 +309,13 @@ extern "C"
 
   void SetRotation(unsigned int entity, float angle)
   {
-    auto p = ECSManager::getInstance().getComponent<PositionComponent>(entity);
+    auto& ecs = ECSManager::getInstance();
+    auto p = ecs.getComponent<PositionComponent>(entity);
     if (!p)
       return;
+    ecs.markIfStaticShadowCaster(entity); // Where it was...
     p->rotation = glm::eulerAngleY(angle);
+    ecs.markIfStaticShadowCaster(entity); // ...and where it is now.
   }
 
   void SetVelocity(unsigned int entity, float x, float y, float z)
@@ -307,6 +377,9 @@ extern "C"
     const bool hasAnims = obj->p_numAnimations > 0;
 
     auto& ecs = ECSManager::getInstance();
+    // Replacing a static caster's model clears its flag: its old shape must
+    // leave the cached shadow maps.
+    ecs.markIfStaticShadowCaster(entity);
     ecs.emplaceComponent<GraphicsComponent>(entity, std::move(obj));
     if (hasAnims) {
       ecs.emplaceComponent<AnimationComponent>(entity);
@@ -582,9 +655,13 @@ extern "C"
 
   void SetPosition(unsigned int entity, float x, float y, float z)
   {
-    auto* p = ECSManager::getInstance().getComponent<PositionComponent>(entity);
-    if (p)
+    auto& ecs = ECSManager::getInstance();
+    auto* p = ecs.getComponent<PositionComponent>(entity);
+    if (p) {
+      ecs.markIfStaticShadowCaster(entity);
       p->position = glm::vec3(x, y, z);
+      ecs.markIfStaticShadowCaster(entity);
+    }
   }
 
   void GetScale(unsigned int entity, float* outX, float* outY, float* outZ)
@@ -601,9 +678,13 @@ extern "C"
 
   void SetScale(unsigned int entity, float x, float y, float z)
   {
-    auto* p = ECSManager::getInstance().getComponent<PositionComponent>(entity);
-    if (p)
+    auto& ecs = ECSManager::getInstance();
+    auto* p = ecs.getComponent<PositionComponent>(entity);
+    if (p) {
+      ecs.markIfStaticShadowCaster(entity);
       p->scale = glm::vec3(x, y, z);
+      ecs.markIfStaticShadowCaster(entity);
+    }
   }
 
   void GetRotationQuat(unsigned int entity,
@@ -625,9 +706,13 @@ extern "C"
 
   void SetRotationQuat(unsigned int entity, float x, float y, float z, float w)
   {
-    auto* p = ECSManager::getInstance().getComponent<PositionComponent>(entity);
-    if (p)
+    auto& ecs = ECSManager::getInstance();
+    auto* p = ecs.getComponent<PositionComponent>(entity);
+    if (p) {
+      ecs.markIfStaticShadowCaster(entity);
       p->rotation = glm::quat(w, x, y, z);
+      ecs.markIfStaticShadowCaster(entity);
+    }
   }
 
   // Camera API
@@ -677,6 +762,11 @@ extern "C"
   void SetGravity(float x, float y, float z)
   {
     PhysicsSystem::getInstance().setGravity(x, y, z);
+  }
+
+  void OptimizePhysicsBroadPhase()
+  {
+    PhysicsSystem::getInstance().optimizeBroadPhase();
   }
 
   void SetSimulatePhysics(bool simulate)
@@ -764,6 +854,44 @@ extern "C"
       auto* pLight = static_cast<PointLight*>(lComp->light.get());
       pLight->position = glm::vec3(x, y, z);
     }
+  }
+
+  void SetPointLightRadius(unsigned int entity, float radius)
+  {
+    auto* lComp =
+      ECSManager::getInstance().getComponent<LightingComponent>(entity);
+    if (lComp && lComp->type == LightingComponent::TYPE::POINT) {
+      static_cast<PointLight*>(lComp->light.get())->radius = radius;
+    }
+  }
+
+  void SetPointLightShadows(unsigned int entity, bool enabled)
+  {
+    auto* lComp =
+      ECSManager::getInstance().getComponent<LightingComponent>(entity);
+    if (lComp && lComp->type == LightingComponent::TYPE::POINT) {
+      static_cast<PointLight*>(lComp->light.get())->castShadows = enabled;
+    }
+  }
+
+  void SetStaticShadowCaster(unsigned int entity, bool enabled)
+  {
+    auto& ecs = ECSManager::getInstance();
+    auto* gfx = ecs.getComponent<GraphicsComponent>(entity);
+    if (gfx && gfx->staticShadowCaster != enabled) {
+      gfx->staticShadowCaster = enabled;
+      ecs.markStaticShadowChange(entity);
+    }
+  }
+
+  void SetExposure(float exposure)
+  {
+    gfx::RenderResources::getInstance().setExposure(exposure);
+  }
+
+  void SetAmbientIntensity(float intensity)
+  {
+    gfx::RenderResources::getInstance().setAmbientIntensity(intensity);
   }
 
   // Particles API

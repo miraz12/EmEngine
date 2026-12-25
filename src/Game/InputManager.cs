@@ -1,12 +1,10 @@
 using System;
-using System.Runtime.InteropServices;
-using System.Collections.Generic;
-using System.Numerics;
 using Hastur.Bindings;
 
 namespace Input
 {
-    enum KEY
+    // Must match the engine's KEY enum in InputManager.hpp.
+    public enum Key
     {
         Escape,
         W,
@@ -29,175 +27,59 @@ namespace Input
         LeftShift,
         Q,
         E,
-    };
+    }
 
-    public class InputManager
+    /// <summary>Per-frame snapshot of the engine's held keys.</summary>
+    public sealed class InputManager
     {
-        private Game _game;
-        private bool key1WasPressed = false;
-        private bool key2WasPressed = false;
-        private bool key3WasPressed = false;
-        private bool key4WasPressed = false;
-        private bool spaceWasPressed = false;
+        private const int KeyCount = (int)Key.E + 1;
+        private bool[] down = new bool[KeyCount];
+        private bool[] previous = new bool[KeyCount];
+        private float mouseX;
+        private float mouseY;
+        private bool mouseKnown;
 
-        public InputManager(Game game)
-        {
-            _game = game;
-        }
+        /// <summary>
+        /// Cursor movement since the previous Poll (+X right, +Y down), in cursor
+        /// units: screen pixels normally, raw device counts while the cursor is
+        /// captured (the engine enables raw motion then).
+        /// </summary>
+        public float MouseDeltaX { get; private set; }
+        public float MouseDeltaY { get; private set; }
 
-        private List<int> ConvertIntPtrToList(IntPtr vectorPointer, int count)
+        public void Poll()
         {
-            List<int> keys = new List<int>(count);
-            for (int i = 0; i < count; i++)
+            (down, previous) = (previous, down);
+            Array.Clear(down);
+
+            int count = EngineApi.GetPressed(out IntPtr keys);
+            unsafe
             {
-                IntPtr keyPointer = IntPtr.Add(vectorPointer, i * sizeof(int));
-                keys.Add(Marshal.PtrToStructure<int>(keyPointer));
-            }
-            return keys;
-        }
+                float x = 0, y = 0;
+                EngineApi.GetMousePosition((IntPtr)(&x), (IntPtr)(&y));
+                MouseDeltaX = mouseKnown ? x - mouseX : 0.0f;
+                MouseDeltaY = mouseKnown ? y - mouseY : 0.0f;
+                mouseX = x;
+                mouseY = y;
+                mouseKnown = true;
 
-        public void Update()
-        {
-            IntPtr vectorPointer;
-            int count = EngineApi.GetPressed(out vectorPointer);
-            List<int> pressedKeys = ConvertIntPtrToList(vectorPointer, count);
-
-            // Handle input based on camera mode
-            if (_game.useFreeCam)
-            {
-                // Check if mouse button is pressed for camera look
-                bool mouseButtonHeld = false;
-
-                // Free camera controls
-                foreach (var key in pressedKeys)
+                int* held = (int*)keys;
+                for (int i = 0; i < count; i++)
                 {
-                    switch ((KEY)key)
+                    if ((uint)held[i] < KeyCount)
                     {
-                        case KEY.Mouse1:
-                            mouseButtonHeld = true;
-                            break;
-                        case KEY.W:
-                            _game.freeCamera.MoveForward();
-                            break;
-                        case KEY.A:
-                            _game.freeCamera.MoveLeft();
-                            break;
-                        case KEY.S:
-                            _game.freeCamera.MoveBackward();
-                            break;
-                        case KEY.D:
-                            _game.freeCamera.MoveRight();
-                            break;
-                        case KEY.Space:
-                            _game.freeCamera.MoveUp();
-                            break;
-                        case KEY.LeftShift:
-                            _game.freeCamera.MoveDown();
-                            break;
-                        case KEY.Q:
-                            _game.freeCamera.SetFastMode(true);
-                            break;
-                    }
-                }
-
-                // Only handle mouse movement when mouse button is held
-                if (mouseButtonHeld)
-                {
-                    unsafe
-                    {
-                        float deltaX = 0, deltaY = 0;
-                        EngineApi.GetMouseDelta((IntPtr)(&deltaX), (IntPtr)(&deltaY));
-                        _game.freeCamera.HandleMouseMovement(deltaX, deltaY);
+                        down[held[i]] = true;
                     }
                 }
             }
-            else
-            {
-                // Player controls
-                // Default to no force in any direction
-                Vector3 forceDirection = Vector3.Zero;
-
-                // Track which number keys are currently pressed
-                bool key1Pressed = false;
-                bool key2Pressed = false;
-                bool key3Pressed = false;
-                bool key4Pressed = false;
-                bool spacePressed = false;
-
-                foreach (var key in pressedKeys)
-                {
-                    switch ((KEY)key)
-                    {
-                        case KEY.W:
-                            forceDirection += _game.player.forward;
-                            break;
-                        case KEY.A:
-                            forceDirection += _game.player.right;
-                            break;
-                        case KEY.S:
-                            forceDirection -= _game.player.forward;
-                            break;
-                        case KEY.D:
-                            forceDirection -= _game.player.right;
-                            break;
-                        case KEY.Space:
-                            spacePressed = true;
-                            break;
-                        case KEY.Key1:
-                            key1Pressed = true;
-                            break;
-                        case KEY.Key2:
-                            key2Pressed = true;
-                            break;
-                        case KEY.Key3:
-                            key3Pressed = true;
-                            break;
-                        case KEY.Key4:
-                            key4Pressed = true;
-                            break;
-                    }
-                }
-
-                // Handle jump (only on key press, not while held)
-                if (spacePressed && !spaceWasPressed)
-                {
-                    _game.player.RequestJump();
-                }
-
-                // Handle movement mode changes (only on key press, not while held)
-                if (key1Pressed && !key1WasPressed)
-                {
-                    _game.player.SetMovementMode(0); // Walk
-                }
-                if (key2Pressed && !key2WasPressed)
-                {
-                    _game.player.SetMovementMode(1); // Jog
-                }
-                if (key3Pressed && !key3WasPressed)
-                {
-                    _game.player.SetMovementMode(2); // Run
-                }
-                if (key4Pressed && !key4WasPressed)
-                {
-                    _game.player.SetMovementMode(3); // Sprint
-                }
-
-                // Update previous key states
-                spaceWasPressed = spacePressed;
-                key1WasPressed = key1Pressed;
-                key2WasPressed = key2Pressed;
-                key3WasPressed = key3Pressed;
-                key4WasPressed = key4Pressed;
-
-                // Normalize the direction if input is diagonal to maintain consistent force
-                if (forceDirection.Length() > 0)
-                {
-                    forceDirection = Vector3.Normalize(forceDirection);
-                }
-
-                // Set the direction of force to the player
-                _game.player.SetForceDirection(forceDirection);
-            }
         }
+
+        /// <summary>Forget the last cursor position so the next Poll reports no movement
+        /// (call when the cursor mode changes and the position jumps).</summary>
+        public void ResetMouse() => mouseKnown = false;
+
+        public bool IsDown(Key key) => down[(int)key];
+
+        public bool WasPressed(Key key) => down[(int)key] && !previous[(int)key];
     }
 }

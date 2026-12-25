@@ -118,6 +118,9 @@ AudioSystem::update(float /* dt */)
       }
 
       ALuint src = audio.internalSourceId;
+      // Retriggering a sound that is still playing: OpenAL rejects a buffer
+      // change on a playing source, so stop it first.
+      alSourceStop(src);
       alSourcei(src, AL_BUFFER, static_cast<ALint>(bufferId));
       alSourcef(src, AL_GAIN, audio.volume);
       alSourcef(src, AL_PITCH, audio.pitch);

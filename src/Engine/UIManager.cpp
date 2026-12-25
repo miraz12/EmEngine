@@ -3,6 +3,8 @@
 #include <RmlUi/Core.h>
 #include <RmlUi_Platform_GLFW.h>
 #include <RmlUi_Renderer_GL3.h>
+#include <algorithm>
+#include <filesystem>
 #include <iostream>
 
 UIManager::~UIManager()
@@ -60,6 +62,25 @@ UIManager::initialize(GLFWwindow* window, int width, int height)
   if (!Rml::LoadFontFace("resources/fonts/LatoLatin-Regular.ttf")) {
     std::cerr << "Warning: Failed to load default font\n";
     // Continue anyway - RmlUi has fallback fonts
+  }
+
+  // Any other font in the folder becomes available to documents by its
+  // family name, so games can add display fonts without engine changes.
+  std::error_code dirError;
+  std::vector<std::filesystem::path> fonts;
+  for (const auto& entry :
+       std::filesystem::directory_iterator("resources/fonts", dirError)) {
+    const auto ext = entry.path().extension();
+    if (entry.path().filename() != "LatoLatin-Regular.ttf" &&
+        (ext == ".ttf" || ext == ".otf")) {
+      fonts.push_back(entry.path());
+    }
+  }
+  std::ranges::sort(fonts); // Directory order is unspecified.
+  for (const auto& font : fonts) {
+    if (!Rml::LoadFontFace(font.string())) {
+      std::cerr << "Warning: Failed to load font " << font << "\n";
+    }
   }
 
   m_initialized = true;
@@ -304,9 +325,14 @@ UIManager::wantsKeyboardCapture() const
     return false;
   }
 
-  // Check if any text input element has focus
+  // Only text entry elements take the keyboard away from the game; a focused
+  // document or button must not, or a visible HUD would swallow all input.
   Rml::Element* focus = m_context->GetFocusElement();
   if (!focus) {
+    return false;
+  }
+  const Rml::String& tag = focus->GetTagName();
+  if (tag != "input" && tag != "textarea") {
     return false;
   }
 
@@ -318,6 +344,43 @@ UIManager::wantsKeyboardCapture() const
 
   // Only capture keyboard if the document is visible
   return doc->IsVisible();
+}
+
+Rml::Element*
+UIManager::findElement(const std::string& documentName,
+                       const std::string& elementId) const
+{
+  auto it = m_documents.find(documentName);
+  if (it == m_documents.end() || !it->second.document) {
+    return nullptr;
+  }
+  return it->second.document->GetElementById(elementId);
+}
+
+bool
+UIManager::setElementText(const std::string& documentName,
+                          const std::string& elementId,
+                          const std::string& text)
+{
+  Rml::Element* element = findElement(documentName, elementId);
+  if (!element) {
+    return false;
+  }
+  element->SetInnerRML(Rml::StringUtilities::EncodeRml(text));
+  return true;
+}
+
+bool
+UIManager::setElementProperty(const std::string& documentName,
+                              const std::string& elementId,
+                              const std::string& property,
+                              const std::string& value)
+{
+  Rml::Element* element = findElement(documentName, elementId);
+  if (!element) {
+    return false;
+  }
+  return element->SetProperty(property, value);
 }
 
 bool

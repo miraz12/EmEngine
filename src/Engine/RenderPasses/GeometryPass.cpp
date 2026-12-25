@@ -354,6 +354,12 @@ GeometryPass::Record(ECSManager& eManager)
   constexpr u32 kJointTexUnit = 5;
   bool lastSkinned = false;
   cmd->setUniform(m_isSkinnedLoc, 0);
+  // Bind jointMats up front even when nothing is skinned. Otherwise unit 5
+  // keeps whatever the previous pass left there, which can be one of the
+  // G-buffer textures this pass renders into: WebGL rejects such feedback
+  // draws with GL_INVALID_OPERATION, even though the sampler goes unused.
+  cmd->bindTextureByName(
+    kJointTexUnit, "jointMats", resources.getLinearClampSampler());
 
   for (auto& group : drawGroups) {
     auto* obj = group.key.obj;

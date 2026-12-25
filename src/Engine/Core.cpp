@@ -75,12 +75,15 @@ Core::initialize()
 #endif
       UIManager::getInstance().onMouseButton(button, action, 0);
 #ifndef NDEBUG
-      if (!io.WantCaptureMouse &&
-          !UIManager::getInstance().wantsMouseCapture()) {
+      // Always pass releases through, or a button released over UI sticks.
+      if (action == GLFW_RELEASE ||
+          (!io.WantCaptureMouse &&
+           !UIManager::getInstance().wantsMouseCapture())) {
         InputManager::getInstance().handleInput(button, action);
       }
 #else
-      if (!UIManager::getInstance().wantsMouseCapture()) {
+      if (action == GLFW_RELEASE ||
+          !UIManager::getInstance().wantsMouseCapture()) {
         InputManager::getInstance().handleInput(button, action);
       }
 #endif
@@ -90,8 +93,8 @@ Core::initialize()
                                           i32 /* scancode */,
                                           i32 action,
                                           i32 mods) {
-    if (key == GLFW_KEY_ESCAPE) {
-      Window::getInstance().close();
+    if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS) {
+      GameStateManager::getInstance().handleEscape();
     }
     UIManager::getInstance().onKey(key, action, mods);
     if (!UIManager::getInstance().wantsKeyboardCapture()) {
@@ -177,6 +180,14 @@ Core::update()
     ECSManager::getInstance().setViewport(pendingW, pendingH);
     UIManager::getInstance().onResize(static_cast<int>(pendingW),
                                       static_cast<int>(pendingH));
+  }
+}
+
+void
+Core::shutdown()
+{
+  if (m_UIManager) {
+    m_UIManager->shutdown();
   }
 }
 

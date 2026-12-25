@@ -21,6 +21,10 @@ public:
   bool initialize();
   void update();
   bool open();
+  // Tear down while every subsystem is still alive. Must run before static
+  // destruction: RmlUi's own globals are destroyed before our singletons, so
+  // releasing UI documents from a destructor at exit crashes.
+  void shutdown();
   void updateDeltaTime();
   float getDt() const { return m_dt; }
 

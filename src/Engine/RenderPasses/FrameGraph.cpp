@@ -2,6 +2,7 @@
 #ifndef NDEBUG
 #include <Profiler.hpp>
 #endif
+#include <ECS/Systems/CameraSystem.hpp>
 #include <ECS/Systems/PhysicsSystem.hpp>
 #include <Graphics/GraphicsDevice.hpp>
 #include <Graphics/RenderResources.hpp>
@@ -60,6 +61,12 @@ FrameGraph::draw(ECSManager& eManager)
   resources.clearDepth(1.0f);
   resources.clearStencil(0);
   resources.setViewportRect(0, 0, m_width, m_height);
+
+  // Every pass needs a main camera; with none (e.g. a menu before any scene
+  // is set up) leave the cleared frame for the UI to draw over.
+  if (CameraSystem::getInstance().getMainCameraComponent() == nullptr) {
+    return;
+  }
 
   resetFrameSkinningGather();
 

@@ -1,0 +1,12 @@
+<rml>
+<head>
+    <title>HUD</title>
+    <link type="text/rcss" href="hud.rcss"/>
+</head>
+<body>
+    <div id="drones"></div>
+    <div id="message"></div>
+    <div id="crosshair-ring"></div>
+    <div id="crosshair-dot"></div>
+</body>
+</rml>

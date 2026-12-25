@@ -1,0 +1,20 @@
+<rml>
+<head>
+    <title>Round Over</title>
+    <link type="text/rcss" href="menu_common.rcss"/>
+</head>
+<body>
+    <div class="overlay">
+        <div class="panel">
+            <p class="eyebrow">ROUND COMPLETE</p>
+            <h1 id="result-title" class="display-title">Round over</h1>
+            <div class="rule"></div>
+            <p id="result-detail" class="detail"></p>
+            <div class="buttons">
+                <button id="btn-retry" class="menu-button primary"><span class="index">01</span>Play again</button>
+                <button id="btn-menu" class="menu-button"><span class="index">02</span>Main menu</button>
+            </div>
+        </div>
+    </div>
+</body>
+</rml>

@@ -16,6 +16,13 @@ struct PointLight : public BaseLight
   float constant;
   float linear;
   float quadratic;
+  // Distance at which the light fades out completely; 0 derives one from the
+  // colour and attenuation. Lighting, culling and the shadow far plane use it.
+  float radius = 0.0f;
+  bool castShadows = false;
+  // Layer group in the point shadow map array, assigned by ShadowPass each
+  // frame; -1 when the light has no shadow map.
+  i32 shadowSlot = -1;
 };
 
 #endif // LIGHTTYPES_H_

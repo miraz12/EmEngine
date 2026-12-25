@@ -30,10 +30,19 @@ public:
 
   GLFWwindow* getWindow() { return m_window; };
 
+  // Save the next presented frame (scene + UI) as a PNG at the given path.
+  void requestScreenshot(std::string path)
+  {
+    m_screenshotPath = std::move(path);
+  }
+
 private:
   u32 m_width = 800;
   u32 m_height = 800;
   GLFWwindow* m_window = nullptr;
+  std::string m_screenshotPath;
+
+  void writeScreenshot();
 };
 
 #endif // WINDOW_H_

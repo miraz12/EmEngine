@@ -17,10 +17,25 @@ public:
   // tileSize controls the scale of each tile
   void loadMap(const std::string& filename, float tileSize = 1.0f);
 
+  // Parse a map file without creating any entities, for games that build the
+  // level themselves from the tile queries below.
+  void loadLayout(const std::string& filename, float tileSize = 1.0f);
+
   // Get dimensions of the loaded map
   int getWidth() const { return m_width; }
   int getHeight() const { return m_height; }
   float getTileSize() const { return m_tileSize; }
+
+  // Raw tile character at grid (x, z); '\0' when out of range. Characters
+  // other than 'X'/'x' are open floor, so maps can carry gameplay markers.
+  char getTile(int x, int z) const
+  {
+    if (z < 0 || z >= static_cast<int>(m_mapData.size()) || x < 0 ||
+        x >= static_cast<int>(m_mapData[z].size())) {
+      return '\0';
+    }
+    return m_mapData[z][x];
+  }
 
 private:
   MapLoader() = default;

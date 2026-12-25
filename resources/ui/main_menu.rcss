@@ -1,53 +1,63 @@
+/* The level renders behind the menu, so the menu keeps to the left. */
+
+@keyframes intro {
+    from { opacity: 0; transform: translateX(-40px); }
+    to   { opacity: 1; transform: translateX(0px); }
+}
+
+@keyframes rule-sweep {
+    from { width: 120px; opacity: 0.5; }
+    to   { width: 560px; opacity: 1; }
+}
+
 body {
-    font-family: LatoLatin;
-    font-size: 18px;
-    color: white;
-    background-color: #00000080;
-    width: 100%;
-    height: 100%;
+    decorator: linear-gradient(90deg, #03060BF0 0%, #03060BD0 38%, #03060B30 70%, #03060B00 100%);
 }
 
 #menu-container {
     width: 100%;
     height: 100%;
+    padding-left: 8%;
     display: flex;
     flex-direction: column;
     justify-content: center;
-    align-items: center;
-}
-
-#title {
-    margin-bottom: 50px;
-    text-align: center;
+    align-items: flex-start;
+    animation: 0.7s cubic-out intro;
 }
 
 #title h1 {
-    font-size: 72px;
-    color: #00BFFF;
-    margin: 0;
+    font-size: 112px;
+    letter-spacing: 8px;
+}
+
+#title .rule {
+    width: 560px;
+    animation: 1.1s cubic-out rule-sweep;
+}
+
+#tagline {
+    font-size: 21px;
+    color: #A8BBD3;
+    margin-top: 16px;
+    margin-bottom: 52px;
 }
 
 #menu-buttons {
     display: flex;
     flex-direction: column;
-    gap: 20px;
-    align-items: center;
+    gap: 14px;
+    align-items: flex-start;
 }
 
-.menu-button {
-    width: 300px;
-    height: 60px;
-    font-size: 24px;
-    color: white;
-    background-color: #1E90FF;
-    text-align: center;
-    padding: 15px;
+#controls {
+    margin-top: 56px;
+    width: 600px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 22px;
 }
 
-.menu-button:hover {
-    background-color: #4169E1;
-}
-
-.menu-button:active {
-    background-color: #000080;
+#controls p {
+    font-size: 15px;
+    color: #8A9DB6;
 }

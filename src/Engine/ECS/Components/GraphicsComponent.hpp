@@ -14,6 +14,10 @@ struct GraphicsComponent
   GraphicsComponent() = delete;
 
   std::shared_ptr<GraphicsObject> m_grapObj;
+  // Drawn into point-light shadow maps. Those maps are cached and only
+  // re-rendered when a light moves or this set changes, so only flag
+  // geometry that never moves.
+  bool staticShadowCaster{ false };
 
   enum class TYPE
   {

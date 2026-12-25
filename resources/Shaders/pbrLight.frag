@@ -7,7 +7,7 @@
 precision highp float;
 precision highp sampler2DArrayShadow;
 
-#define NR_POINT_LIGHTS 10
+#define NR_POINT_LIGHTS 48 // must match gfx::kMaxPointLights
 #define NUM_CASCADES 3
 
 // ============================================================
@@ -21,7 +21,10 @@ uniform sampler2D gAlbedoSpecRough; // RGB: albedo, A: roughness
 uniform sampler2D gEmissive;        // RGB: emissive color, A: unused
 
 // Shadow mapping
-uniform sampler2DArrayShadow depthMapArray; // CSM shadow map array (4 cascades)
+uniform sampler2DArrayShadow depthMapArray; // CSM shadow map array
+// Point light shadows: six faces per light (see ShadowPass), compared in
+// hardware like the cascades.
+uniform sampler2DArrayShadow pointShadowArray;
 
 // Image-Based Lighting (IBL) maps
 uniform samplerCube irradianceMap; // Diffuse irradiance cubemap
@@ -45,7 +48,7 @@ layout(std140) uniform CameraData
 layout(std140) uniform CascadeData
 {
   mat4 lightSpaceMatrices[NUM_CASCADES];
-  vec4 cascadeSplits; // x, y, z used for 4 cascades
+  vec4 cascadeSplits; // xyz = far depth of each cascade
   ivec4 config;       // x: numCascades, y: shadowMapSize
 };
 
@@ -53,16 +56,16 @@ layout(std140) uniform CascadeData
 struct PointLightData
 {
   vec4 positionRadius;   // xyz = position, w = radius
-  vec4 colorIntensity;   // xyz = color, w = unused
+  vec4 colorIntensity;   // xyz = color, w = shadow slot (-1 = none)
   vec4 attenuation;      // x = constant, y = linear, z = quadratic, w = unused
 };
 
 // Lighting UBO (binding point 2)
 layout(std140) uniform LightingData
 {
-  vec4 dirLightDirection;              // xyz = direction, w = unused
+  vec4 dirLightDirection;              // xyz = direction, w = ambient (IBL) scale
   vec4 dirLightColor;                  // xyz = color, w = intensity
-  PointLightData pointLights[NR_POINT_LIGHTS]; // 480 bytes (10 * 48)
+  PointLightData pointLights[NR_POINT_LIGHTS];
   ivec4 lightConfig;                   // x = numPointLights, y = debugView, zw = unused
 };
 
@@ -208,11 +211,15 @@ ShadowCalculation(vec3 fragPos, vec3 normal, vec3 lightDir)
   vec4 viewPos = viewMatrix * vec4(fragPos, 1.0);
   float viewDepth = abs(viewPos.z);
 
+  // Past the last cascade nothing is rendered into the shadow map: fully lit.
+  float shadowEnd = cascadeSplits.z;
+  if (viewDepth >= shadowEnd) {
+    return 1.0;
+  }
+
   // Select cascade based on view depth
   int cascadeIndex = 0;
-  if (viewDepth > cascadeSplits.z) {
-    cascadeIndex = 3;
-  } else if (viewDepth > cascadeSplits.y) {
+  if (viewDepth > cascadeSplits.y) {
     cascadeIndex = 2;
   } else if (viewDepth > cascadeSplits.x) {
     cascadeIndex = 1;
@@ -221,29 +228,74 @@ ShadowCalculation(vec3 fragPos, vec3 normal, vec3 lightDir)
   // Sample shadow from selected cascade
   float shadow = SampleCascadeShadow(fragPos, normal, lightDir, cascadeIndex);
 
-  // Cascade blending - take minimum to avoid brightening artifacts
-  if (cascadeIndex < 3) {
-    float currentSplit = (cascadeIndex == 0)   ? 0.0
-                         : (cascadeIndex == 1) ? cascadeSplits.x
-                         : (cascadeIndex == 2) ? cascadeSplits.y
-                                               : cascadeSplits.z;
-    float nextSplit = (cascadeIndex == 0)   ? cascadeSplits.x
-                      : (cascadeIndex == 1) ? cascadeSplits.y
-                      : (cascadeIndex == 2) ? cascadeSplits.z
-                                            : cascadeSplits.w;
-    float blendRange = (nextSplit - currentSplit) * 0.05;
-    float blendFactor =
-      smoothstep(nextSplit - blendRange, nextSplit, viewDepth);
-
-    if (blendFactor > 0.001) {
+  if (cascadeIndex < NUM_CASCADES - 1) {
+    // Blend into the next cascade over the last 10% of this one. Taking the
+    // minimum of the two avoids bright seams.
+    float currentSplit = (cascadeIndex == 0) ? 0.0 : cascadeSplits.x;
+    float nextSplit = (cascadeIndex == 0) ? cascadeSplits.x : cascadeSplits.y;
+    float blendRange = (nextSplit - currentSplit) * 0.1;
+    if (viewDepth > nextSplit - blendRange) {
       float shadowNext =
         SampleCascadeShadow(fragPos, normal, lightDir, cascadeIndex + 1);
-      // Take minimum of the two cascades to prevent bright seams
       shadow = min(shadow, shadowNext);
     }
+  } else {
+    // Fade the last cascade out instead of ending shadows on a hard line.
+    shadow = mix(shadow, 1.0, smoothstep(shadowEnd * 0.85, shadowEnd, viewDepth));
   }
 
   return shadow;
+}
+
+// ============================================================
+// SECTION: Point Light Shadows
+// ============================================================
+
+// Must match kPointFaceDir / kPointFaceUp in ShadowPass.cpp, and
+// LightingUtil::kPointShadowNear / kPointShadowMapSize.
+const vec3 kFaceDir[6] = vec3[6](vec3(1.0, 0.0, 0.0), vec3(-1.0, 0.0, 0.0),
+                                 vec3(0.0, 1.0, 0.0), vec3(0.0, -1.0, 0.0),
+                                 vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, -1.0));
+const vec3 kFaceUp[6] = vec3[6](vec3(0.0, -1.0, 0.0), vec3(0.0, -1.0, 0.0),
+                                vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, -1.0),
+                                vec3(0.0, -1.0, 0.0), vec3(0.0, -1.0, 0.0));
+const float POINT_SHADOW_NEAR = 0.1;
+const float POINT_SHADOW_TEXEL = 1.5 / 256.0; // PCF tap spacing in uv.
+
+// Returns 1 where the light reaches the fragment, 0 where it is blocked.
+float
+PointShadow(float slot,
+            vec3 lightPos,
+            float farPlane,
+            float range,
+            vec3 fragPos,
+            vec3 normal)
+{
+  // Normal offset in proportion to the shadow texel footprint at this range.
+  vec3 v = fragPos + normal * (0.02 + 0.012 * range) - lightPos;
+  vec3 a = abs(v);
+  int face = (a.x >= a.y && a.x >= a.z) ? (v.x > 0.0 ? 0 : 1)
+             : (a.y >= a.z)             ? (v.y > 0.0 ? 2 : 3)
+                                        : (v.z > 0.0 ? 4 : 5);
+  vec3 forward = kFaceDir[face];
+  vec3 up = kFaceUp[face];
+  vec3 side = cross(forward, up);
+
+  float depthAlong = dot(forward, v);
+  vec2 uv = vec2(dot(side, v), dot(up, v)) / depthAlong * 0.5 + 0.5;
+  float n = POINT_SHADOW_NEAR;
+  float f = farPlane;
+  float depth =
+    ((f + n) / (f - n) - 2.0 * f * n / ((f - n) * depthAlong)) * 0.5 + 0.5;
+
+  float layer = slot * 6.0 + float(face);
+  vec2 texel = vec2(POINT_SHADOW_TEXEL);
+  float lit = 0.0;
+  lit += texture(pointShadowArray, vec4(uv + vec2(-0.5, -0.5) * texel, layer, depth));
+  lit += texture(pointShadowArray, vec4(uv + vec2(0.5, -0.5) * texel, layer, depth));
+  lit += texture(pointShadowArray, vec4(uv + vec2(-0.5, 0.5) * texel, layer, depth));
+  lit += texture(pointShadowArray, vec4(uv + vec2(0.5, 0.5) * texel, layer, depth));
+  return lit * 0.25;
 }
 
 // ============================================================
@@ -307,15 +359,35 @@ CalcPointLightPBR(PointLightData light,
                   vec3 specularColor,
                   vec3 albedo)
 {
-  // calculate per-light radiance
   vec3 lightPos = light.positionRadius.xyz;
   vec3 L = normalize(lightPos - fragPos);
-  vec3 H = normalize(viewDir + L);
+  float NdotL = max(dot(normal, L), 0.0);
   float distance = length(lightPos - fragPos);
-  float attenuation = 1.0 / (distance * distance);
+  // Inverse square, windowed so it reaches exactly zero at the radius
+  // instead of being cut off there.
+  float radius = light.positionRadius.w;
+  float ratio = distance / radius;
+  float window = clamp(1.0 - ratio * ratio * ratio * ratio, 0.0, 1.0);
+  // Facing away or out of reach: skip the BRDF and the shadow lookup.
+  if (NdotL <= 0.0 || window <= 0.0) {
+    return vec3(0.0);
+  }
+  float attenuation = window * window / max(distance * distance, 0.01);
   vec3 radiance = light.colorIntensity.xyz * attenuation;
+  // Too faint to see: not worth the BRDF or four shadow taps.
+  if (max(max(radiance.r, radiance.g), radiance.b) * NdotL < 0.002) {
+    return vec3(0.0);
+  }
+  if (light.colorIntensity.w >= 0.0) {
+    radiance *= PointShadow(
+      light.colorIntensity.w, lightPos, radius, distance, fragPos, normal);
+    if (radiance == vec3(0.0)) {
+      return vec3(0.0);
+    }
+  }
 
   // cook-torrance brdf
+  vec3 H = normalize(viewDir + L);
   float NDF = DistributionGGX(normal, H, roughness);
   float G = GeometrySmith(normal, viewDir, L, roughness);
   vec3 F = fresnelSchlick(max(dot(H, viewDir), 0.0), specularColor);
@@ -325,12 +397,9 @@ CalcPointLightPBR(PointLightData light,
   kD *= 1.0 - metallic;
 
   vec3 numerator = NDF * G * F;
-  float denominator = max(
-    4.0 * max(dot(normal, viewDir), 0.0) * max(dot(normal, L), 0.0), 0.0001);
+  float denominator = max(4.0 * max(dot(normal, viewDir), 0.0) * NdotL, 0.0001);
   vec3 specular = numerator / denominator;
 
-  // add to outgoing radiance Lo
-  float NdotL = max(dot(normal, L), 0.0);
   return (kD * albedo / PI + specular) * radiance * NdotL;
 }
 
@@ -369,14 +438,18 @@ main()
   float NdotV = max(dot(normal, viewDir), 0.0);
   vec3 specularColor = mix(vec3(0.04), albedo, metallic);
 
-  // reflectance equation
-  vec3 Lo = CalcDirectionalLightPBR(fragPos,
-                                    viewDir,
-                                    normal,
-                                    roughness,
-                                    metallic,
-                                    specularColor,
-                                    albedo);
+  // reflectance equation. A sun with zero intensity is skipped, as in
+  // ShadowPass.
+  vec3 Lo = vec3(0.0);
+  if (dirLightColor.w > 0.0) {
+    Lo = CalcDirectionalLightPBR(fragPos,
+                                 viewDir,
+                                 normal,
+                                 roughness,
+                                 metallic,
+                                 specularColor,
+                                 albedo);
+  }
 
   int numPointLights = lightConfig.x;
   for (int i = 0; i < numPointLights; i++) {
@@ -411,7 +484,7 @@ main()
   vec2 brdf = texture(brdfLUT, vec2(NdotV, roughness)).rg;
   vec3 specular = prefilteredColor * (F * brdf.x + brdf.y);
 
-  vec3 ambient = (kD * diffuse + specular) * ao;
+  vec3 ambient = (kD * diffuse + specular) * ao * dirLightDirection.w;
 
   vec3 color = ambient + Lo;
 

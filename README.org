@@ -11,6 +11,37 @@
   cmake --build build/{preset}
 #+END_SRC
 
+** Demo game: Target Deck
+The game project (=src/Game=) is a small first-person drone hunt that exercises most of the
+engine: drones (=DroneCount= in =Game.cs=, 16 by default) roam a sealed training deck, bolting when they see you. Track down and
+destroy all of them. The last three stop running and come to you.
+
+Run it from the repo root (asset paths are relative to the working directory):
+#+BEGIN_SRC bash
+  src/Game/bin/Release/net11.0/linux-x64/publish/Game
+#+END_SRC
+
+| Key              | Action                                 |
+|------------------+----------------------------------------|
+| WASD / arrows    | Move                                   |
+| Mouse            | Aim                                    |
+| Left click       | Fire (hold for automatic)              |
+| Shift            | Sprint                                 |
+| 1 / 2            | Lower / raise mouse sensitivity        |
+| Space            | Jump                                   |
+| F                | Save a screenshot to the working dir   |
+| O                | Toggle physics / free-fly dev camera   |
+|                  | (fly: WASD, Space/Shift up/down, hold  |
+|                  | LMB to look, Q fast)                   |
+| Esc              | Pause menu (resume, main menu, quit)   |
+
+- The arena is =resources/Maps/target_deck.map=: =X= wall, =o= pillar, =c= crate, =b= low
+  barrier, =P= player start. Ceiling lamps are hung on a regular grid by =Level.cs=.
+- Models are in =resources/Models/gltf/target_deck/= and sound effects in =resources/Audio/=.
+  The floor and ceiling are laid out in 16 m tiles, so the map can be resized freely.
+- On Linux the game runs natively on Wayland or X11, whichever the session uses;
+  =HASTUR_PLATFORM=x11= (or =wayland=) forces one, e.g. X11 for RenderDoc captures.
+
 ** TODO:
 - Create map of names from scene file to easily identify specific enitites, like player.
 - TAA

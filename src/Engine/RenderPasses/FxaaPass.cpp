@@ -58,8 +58,10 @@ FxaaPass::Record(ECSManager& /* eManager */)
 
   // Set resolution in PostProcessUBO and flush before CommandBuffer
   gfx::PostProcessUBO& postProcessUBO = resources.getPostProcessUBO();
-  postProcessUBO.resolution = glm::vec4(
-    static_cast<float>(m_width), static_cast<float>(m_height), 1.0f, 0.0f);
+  postProcessUBO.resolution = glm::vec4(static_cast<float>(m_width),
+                                        static_cast<float>(m_height),
+                                        resources.getExposure(),
+                                        0.0f);
   resources.flushPostProcessUBO();
 
   // Get command buffer for this pass

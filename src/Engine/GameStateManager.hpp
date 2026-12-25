@@ -33,9 +33,14 @@ public:
   void resumeGame();
   void returnToMainMenu();
   void gameOver();
+  // Esc: pauses during play and resumes from the pause menu; other states
+  // have their own buttons and ignore it.
+  void handleEscape();
 
   // Get current state
   GameState getCurrentState() const { return m_currentState; }
+  // The state before the current one (e.g. Paused when Playing resumes).
+  GameState getPreviousState() const { return m_previousState; }
   bool isPlaying() const { return m_currentState == GameState::Playing; }
   bool isPaused() const { return m_currentState == GameState::Paused; }
 
@@ -57,7 +62,11 @@ private:
   void setupGameOverUI();
 
   GameState m_currentState = GameState::MainMenu;
+  GameState m_previousState = GameState::MainMenu;
   UIManager* m_uiManager = nullptr;
+  bool m_mainMenuReady = false;
+  bool m_pauseMenuReady = false;
+  double m_pausedAt = 0.0; // glfwGetTime() when the game was last paused.
 
   // Callbacks for state transitions
   std::unordered_map<GameState, std::vector<StateCallback>> m_onEnterCallbacks;

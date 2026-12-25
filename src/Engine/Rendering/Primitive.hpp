@@ -25,6 +25,11 @@ public:
 
   u32 m_count{ 0 };
   u32 m_offset{ 0 };
+
+  // Model-space bounding box, when the loader knows it (glTF meshes do).
+  glm::vec3 m_boundsMin{ 0.0f };
+  glm::vec3 m_boundsMax{ 0.0f };
+  bool m_hasBounds{ false };
 };
 
 #endif // PRIMITIVE_H_

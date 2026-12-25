@@ -7,6 +7,7 @@
 #include "ECS/Systems/PhysicsSystem.hpp"
 #include "Objects/Cube.hpp"
 #include "ResourceManager.hpp"
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -33,23 +34,44 @@ MapLoader::loadMap(const std::string& filename, float tileSize)
 }
 
 void
+MapLoader::loadLayout(const std::string& filename, float tileSize)
+{
+  m_tileSize = tileSize;
+  parseMapFile(filename);
+}
+
+void
 MapLoader::parseMapFile(const std::string& filename)
 {
+  // Start empty, so a map that fails to load doesn't leave the last one.
+  m_mapData.clear();
+  m_width = 0;
+  m_height = 0;
+
   std::ifstream file(filename);
   if (!file.is_open()) {
     std::cerr << "Failed to open map file: " << filename << std::endl;
     return;
   }
 
-  m_mapData.clear();
+  // Keeps sizes inside int range and stops huge files being read.
+  constexpr size_t kMaxSide = 4096;
+  constexpr std::uintmax_t kMaxFileBytes = 16u * 1024u * 1024u;
+  std::error_code sizeError;
+  if (std::filesystem::file_size(filename, sizeError) > kMaxFileBytes &&
+      !sizeError) {
+    std::cerr << "Map file too large: " << filename << std::endl;
+    return;
+  }
   std::string line;
-  m_width = 0;
-  m_height = 0;
-
-  while (std::getline(file, line)) {
+  while (std::getline(file, line) && m_mapData.size() < kMaxSide) {
+    if (!line.empty() && line.back() == '\r') {
+      line.pop_back(); // Windows line endings.
+    }
     if (!line.empty()) {
-      m_mapData.push_back(line);
+      line.resize(std::min(line.size(), kMaxSide));
       m_width = std::max(m_width, static_cast<int>(line.length()));
+      m_mapData.push_back(std::move(line));
       m_height++;
     }
   }
@@ -79,7 +101,7 @@ MapLoader::generateMapEntities()
       if (tile == 'X' || tile == 'x') {
         createWall(x, z);
       }
-      // 'O' or 'o' or space means empty, so we skip
+      // Any other character is open floor (games may use them as markers)
     }
   }
   PhysicsSystem::getInstance().optimizeBroadPhase();

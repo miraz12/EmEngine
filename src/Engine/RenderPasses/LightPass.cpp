@@ -1,10 +1,14 @@
 #include "LightPass.hpp"
+#include <ECS/Components/CameraComponent.hpp>
 #include <ECS/Components/LightingComponent.hpp>
 #include <ECS/ECSManager.hpp>
+#include <ECS/Systems/CameraSystem.hpp>
 #include <Graphics/GraphicsDevice.hpp>
 #include <Graphics/Resources/Pipeline.hpp>
 #include <Graphics/UBOStructs.hpp>
+#include <RenderPasses/LightingUtil.hpp>
 #include <array>
+#include <glm/gtc/matrix_access.hpp>
 
 LightPass::LightPass()
   : RenderPass("LightPass",
@@ -107,14 +111,51 @@ LightPass::Record(ECSManager& eManager)
   // Populate LightingUBO from ECS light components
   gfx::LightingUBO& lightingUBO = resources.getLightingUBO();
 
+  // Defaults for a scene without a sun (zero intensity skips it in the
+  // shader); a directional light below overwrites them.
+  lightingUBO.dirLightDirection =
+    glm::vec4(0.0f, -1.0f, 0.0f, resources.getAmbientIntensity());
+  lightingUBO.dirLightColor = glm::vec4(0.0f);
+
+  // Point lights whose sphere lies wholly outside the view can't light any
+  // visible pixel: leave them out so the shader loops over fewer.
+  std::array<glm::vec4, 6> frustum{};
+  bool cull = false;
+  if (auto* cam = CameraSystem::getInstance().getMainCameraComponent()) {
+    glm::mat4 m = cam->m_ProjectionMatrix * cam->m_viewMatrix;
+    for (int axis = 0; axis < 3; axis++) {
+      frustum[axis * 2] = glm::row(m, 3) + glm::row(m, axis);
+      frustum[axis * 2 + 1] = glm::row(m, 3) - glm::row(m, axis);
+    }
+    for (auto& plane : frustum) {
+      plane /= glm::length(glm::vec3(plane));
+    }
+    cull = true;
+  }
+  auto visible = [&](const glm::vec3& centre, float radius) {
+    if (!cull) {
+      return true;
+    }
+    for (const auto& plane : frustum) {
+      if (glm::dot(glm::vec3(plane), centre) + plane.w < -radius) {
+        return false;
+      }
+    }
+    return true;
+  };
+
   i32 numPLights = 0;
   eManager.each<LightingComponent>(
     [&](Entity /*entity*/, LightingComponent& lightComp) {
       switch (lightComp.type) {
         case LightingComponent::TYPE::DIRECTIONAL: {
           auto& light = static_cast<DirectionalLight&>(*lightComp.light);
+          if (glm::length(light.direction) <= 0.0f) {
+            break; // No direction: treated as no sun, like ShadowPass does.
+          }
 
-          lightingUBO.dirLightDirection = glm::vec4(light.direction, 0.0f);
+          lightingUBO.dirLightDirection =
+            glm::vec4(light.direction, resources.getAmbientIntensity());
           lightingUBO.dirLightColor = glm::vec4(light.color, light.intensity);
 
           break;
@@ -126,22 +167,17 @@ LightPass::Record(ECSManager& eManager)
 
           PointLight& light = static_cast<PointLight&>(*lightComp.light);
 
-          // Calculate radius for culling
-          const float constant = 1.0f;
-          float maxBrightness =
-            std::fmaxf(std::fmaxf(light.color.r, light.color.g), light.color.b);
-          float radius =
-            (-light.linear +
-             std::sqrt(light.linear * light.linear -
-                       4 * light.quadratic *
-                         (constant - (256.0f / 5.0f) * maxBrightness))) /
-            std::max(2.0f * light.quadratic, 1e-4f);
+          float radius = LightingUtil::pointLightRadius(light);
+          if (!visible(light.position, radius)) {
+            break;
+          }
 
           // Populate UBO point light data
           lightingUBO.pointLights[numPLights].positionRadius =
             glm::vec4(light.position, radius);
+          // w = shadow map slot (assigned by ShadowPass), -1 for none.
           lightingUBO.pointLights[numPLights].colorIntensity =
-            glm::vec4(light.color, 0.0f);
+            glm::vec4(light.color, static_cast<float>(light.shadowSlot));
           lightingUBO.pointLights[numPLights].attenuation =
             glm::vec4(light.constant, light.linear, light.quadratic, 0.0f);
 
@@ -210,7 +246,8 @@ LightPass::Record(ECSManager& eManager)
     // - Mipmap sampler for IBL cubemaps that use textureLod() in shader
     // - Linear clamp for everything else
     gfx::SamplerId sampler = linearClampSampler;
-    if (m_textures[idx] == "depthMapArray") {
+    if (m_textures[idx] == "depthMapArray" ||
+        m_textures[idx] == "pointShadowArray") {
       sampler = shadowSampler;
     } else if (m_textures[idx] == "irradianceMap" ||
                m_textures[idx] == "prefilterMap") {

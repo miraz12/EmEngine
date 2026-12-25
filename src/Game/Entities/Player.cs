@@ -1,302 +1,103 @@
+using System;
 using System.Numerics;
 using Hastur.Bindings;
-using System;
 
 namespace Entities
 {
-    public class Player
+    /// <summary>
+    /// The player's body: a physics capsule with no model, since the view is
+    /// first person. Movement input arrives in world space; the game derives
+    /// it from where the camera is facing.
+    /// </summary>
+    public sealed class Player
     {
-        public Vector3 position = new Vector3(0, 0, 0);
-        public Vector3 forward = new Vector3(0, 0, 1);
-        public Vector3 right = new Vector3(1, 0, 0);
-        private Vector3 velocity = new Vector3(0, 0, 0);
-        private Vector3 forceDirection = new Vector3(0, 0, 0);
+        private const float RunSpeed = 6.0f;
+        private const float SprintSpeed = 9.0f;
+        private const float Acceleration = 14.0f;
+        private const float Deceleration = 16.0f;
+        private const float AirControl = 0.3f;
+        private const float JumpVelocity = 4.5f;
 
-        // Movement speeds in m/s based on real human locomotion data:
-        // Walking: 1.2-1.4 m/s, Jogging: 2.5-3.5 m/s, Running: 4.5-6.0 m/s, Sprint: 8-12 m/s
-        private float walkSpeed = 1.4f;      // Comfortable walking pace
-        private float jogSpeed = 3.0f;       // Light jogging
-        private float runSpeed = 5.5f;       // Running pace
-        private float sprintSpeed = 9.0f;    // Sprint speed (Olympic average ~10.5 m/s)
-        
-        // Current movement mode
-        private enum MovementMode { Walk, Jog, Run, Sprint }
-        private MovementMode currentMode = MovementMode.Run;
-        
-        // Acceleration and deceleration (m/s²) - realistic human values
-        private float acceleration = 8.0f;   // Time to reach max speed ~0.7 seconds
-        private float deceleration = 12.0f;  // Stopping is faster than starting
-        private float airControl = 0.3f;     // Reduced control while airborne
-        
-        // Friction coefficients
-        private float groundFriction = 0.85f;  // Ground friction (concrete/asphalt)
-        private float airResistance = 0.02f;   // Air resistance at low speeds
-        
-        // Rotation
-        private float rotationSpeed = 8.0f;
-        
-        // === JUMP PHYSICS ===
-        // Jump height: 0.5m (athletic vertical jump) requires ~3.1 m/s initial velocity
-        // Formula: v = sqrt(2 * g * h) where g = 9.8 m/s², h = 0.5m
-        private float jumpVelocity = 3.1f;    // Realistic vertical jump velocity
-        private bool jumpRequested = false;
-        private bool canJump = true;
-        private float jumpCooldown = 0.15f;   // Minimum time between jumps
-        private float jumpTimer = 0.0f;
-        private int entityId;
-        
-        // Strict ground checking for jumps
-        private bool wasOnGroundLastFrame = false;
-        private bool hasJumpedSinceGrounded = false; // Prevents multiple jumps per ground contact
-        
-        // Debug tracking
-        private bool wasMoving = false;
+        // Capsule from PhysicsSystem at scale 1: radius 0.5 + half-height 0.25.
+        private const float CapsuleHalfHeight = 0.75f;
+        private const float EyeAboveCentre = 0.65f;
+
+        private readonly int entityId;
+
+        /// <summary>Centre of the capsule.</summary>
+        public Vector3 Position { get; private set; }
+        public Vector3 Eye => Position + new Vector3(0, EyeAboveCentre, 0);
+        /// <summary>Ground speed in m/s, for view bob.</summary>
+        public float Speed { get; private set; }
+        public bool OnGround { get; private set; }
 
         public Player()
         {
             entityId = EngineApi.CreateEntity("Player");
-            
-            // Position the player slightly above ground to avoid initial collisions
             EngineApi.AddPositionComponent(entityId,
-                                              new float[] { 0, 3.0f, 0 },
-                                              new float[] { 1, 1, 1 },
-                                              new float[] { 0, 0, 0 });
-                                              
-            // Add the character model
-            EngineApi.AddGraphicsComponent(entityId, "gltf/vampire/Untitled.glb");
-            
-            // Add physics with a CAPSULE shape (type=2)
-            // Set mass to 70kg
-            EngineApi.AddPhysicsComponent(entityId, 70.0f, 2);
-            
-            // Position the camera to follow from behind and slightly above
-            EngineApi.AddCameraComponent(entityId, true, new float[] { 0, 8.0F, -10.0F });
-            
-            // Start with character at rest
-            EngineApi.SetAnimationIndex(entityId, 2);
-            // Ensure canJump is true after initialization
-            canJump = true;
+                new float[] { 0, 3.0f, 0 },
+                new float[] { 1, 1, 1 },
+                new float[] { 0, 0, 0 });
+            EngineApi.AddPhysicsComponent(entityId, 70.0f, 2); // 2 = capsule
         }
 
-        public void Update(float dt)
+        /// <summary>Place the player standing on the ground at a point, at rest.</summary>
+        public void Respawn(Vector3 groundPosition)
         {
-            // Get current velocity from physics engine (includes gravity effects)
+            Position = groundPosition + new Vector3(0, CapsuleHalfHeight + 0.05f, 0);
+            EngineApi.SetPhysicsTransform(entityId, Position.X, Position.Y, Position.Z, 0, 0, 0, 1);
+            EngineApi.SetPosition(entityId, Position.X, Position.Y, Position.Z);
+            EngineApi.SetVelocity(entityId, 0, 0, 0);
+            Speed = 0.0f;
+        }
+
+        /// <summary>Stop dead (used when the round ends).</summary>
+        public void Halt()
+        {
+            EngineApi.SetVelocity(entityId, 0, 0, 0);
+            Speed = 0.0f;
+        }
+
+        public void Update(float dt, Vector3 moveDirection, bool sprintHeld, bool jumpPressed)
+        {
+            Vector3 velocity;
             unsafe
             {
-                float* velocityPtr = stackalloc float[3];
-                EngineApi.GetVelocity(entityId, (IntPtr)velocityPtr);
-                velocity = new Vector3(velocityPtr[0], velocityPtr[1], velocityPtr[2]);
-            }
-            
-            // Check if player is on ground for better movement control
-            bool onGround = EngineApi.EntityOnGround(entityId);
-            
-            // Handle jump cooldown timer
-            if (!canJump)
-            {
-                jumpTimer += dt;
-                if (jumpTimer >= jumpCooldown)
-                {
-                    canJump = true;
-                    jumpTimer = 0.0f;
-                }
-            }
-            
-            // Reset jump flag when player lands after being airborne
-            if (onGround && !wasOnGroundLastFrame)
-            {
-                // Player just landed - allow jumping again
-                hasJumpedSinceGrounded = false;
-                canJump = true;
-                jumpTimer = 0.0f;
-            }
-            
-            // Only allow jumping if:
-            // 1. Currently on ground
-            // 2. Haven't jumped since last ground contact
-            // 3. Jump cooldown has passed
-            // 4. Y velocity is not positive (not already jumping up)
-            bool canJumpNow = onGround && 
-                              !hasJumpedSinceGrounded &&
-                              canJump && 
-                              velocity.Y <= 0.1f; // Small tolerance for ground contact
-            
-            // Apply jump if requested and all conditions are met
-            if (jumpRequested && canJumpNow)
-            {
-                // Set Y velocity for jump, preserve current horizontal velocity
-                EngineApi.SetVelocity(entityId, velocity.X, jumpVelocity, velocity.Z);
-                canJump = false;
-                hasJumpedSinceGrounded = true; // Prevent another jump until landing
-                jumpTimer = 0.0f;
+                float x, y, z;
+                EngineApi.GetPosition(entityId, (IntPtr)(&x), (IntPtr)(&y), (IntPtr)(&z));
+                Position = new Vector3(x, y, z);
+
+                float* v = stackalloc float[3];
+                EngineApi.GetVelocity(entityId, (IntPtr)v);
+                velocity = new Vector3(v[0], v[1], v[2]);
             }
 
-            // Update ground state for next frame
-            wasOnGroundLastFrame = onGround;
-            
-            // === MOVEMENT ===
-            // Get current target speed based on movement mode
-            float targetSpeed = GetTargetSpeed();
-            
-            // Track movement state for animation
-            bool isMoving = forceDirection.Length() > 0.1f;
-            wasMoving = isMoving;
-            
-            // Calculate horizontal velocity components
-            Vector3 horizontalVelocity = new Vector3(velocity.X, 0, velocity.Z);
-            float currentSpeed = horizontalVelocity.Length();
-            
-            if (forceDirection.Length() > 0.1f)
-            {
-                // Normalize input direction
-                Vector3 inputDirection = Vector3.Normalize(forceDirection);
-                
-                // Calculate target velocity
-                Vector3 targetVelocity = inputDirection * targetSpeed;
-                
-                // Use appropriate acceleration based on ground contact
-                float currentAcceleration = onGround ? acceleration : acceleration * airControl;
-                
-                // Apply acceleration toward target velocity
-                Vector3 velocityDifference = targetVelocity - horizontalVelocity;
-                Vector3 accelerationVector = velocityDifference * currentAcceleration * dt;
-                
-                // Clamp acceleration to prevent overshooting
-                if (accelerationVector.Length() > velocityDifference.Length())
-                {
-                    accelerationVector = velocityDifference;
-                }
-                
-                // Apply acceleration (only modify horizontal components)
-                velocity.X += accelerationVector.X;
-                velocity.Z += accelerationVector.Z;
-            }
-            else
-            {
-                // No input - apply deceleration/friction
-                if (onGround)
-                {
-                    // Ground friction
-                    float frictionForce = deceleration * groundFriction * dt;
-                    if (currentSpeed > 0)
-                    {
-                        Vector3 frictionDirection = -Vector3.Normalize(horizontalVelocity);
-                        Vector3 frictionVector = frictionDirection * Math.Min(frictionForce, currentSpeed);
-                        
-                        velocity.X += frictionVector.X;
-                        velocity.Z += frictionVector.Z;
-                    }
-                }
-                else
-                {
-                    // Air resistance (much lighter)
-                    float airResistanceForce = currentSpeed * currentSpeed * airResistance * dt;
-                    if (currentSpeed > 0)
-                    {
-                        Vector3 resistanceDirection = -Vector3.Normalize(horizontalVelocity);
-                        Vector3 resistanceVector = resistanceDirection * Math.Min(airResistanceForce, currentSpeed);
-                        
-                        velocity.X += resistanceVector.X;
-                        velocity.Z += resistanceVector.Z;
-                    }
-                }
-            }
-            
-            // Calculate final horizontal speed for animation
-            float finalHorizontalSpeed = (float)Math.Sqrt(velocity.X * velocity.X + velocity.Z * velocity.Z);
+            OnGround = EngineApi.EntityOnGround(entityId);
+            bool moving = moveDirection.LengthSquared() > 0.01f;
 
-            // Update facing direction and animations
-            if (finalHorizontalSpeed > 0.1f)
+            if (jumpPressed && OnGround && velocity.Y <= 0.1f)
             {
-                UpdateFacingDirection(dt);
-                
-                // Animation based on speed thresholds
-                if (onGround)
-                {
-                    EngineApi.CrossfadeAnimation(entityId, 1, 0.2f);
-                }
-                else
-                {
-                    EngineApi.CrossfadeAnimation(entityId, 6, 0.2f);
-                }
-            }
-            else
-            {
-              if(onGround)
-              {
-                EngineApi.CrossfadeAnimation(entityId, 2, 0.2f);
-              }
-              else
-              {
-                EngineApi.CrossfadeAnimation(entityId, 6, 0.2f);
-              }
+                EngineApi.SetVelocity(entityId, velocity.X, JumpVelocity, velocity.Z);
             }
 
-            // Update rotation based on movement direction
-            float targetYaw = (float)Math.Atan2(forward.X, forward.Z);
-            EngineApi.SetRotation(entityId, targetYaw);
-
-            // Apply only horizontal velocity to physics engine (preserve gravity on Y)
-            EngineApi.SetHorizontalVelocity(entityId, velocity.X, velocity.Z);
-
-            // Reset inputs for next frame
-            jumpRequested = false;
-            forceDirection = Vector3.Zero;
-        }
-
-        private void UpdateFacingDirection(float dt)
-        {
-            // Only update direction if we have movement
-            if (velocity.Length() > 0.1f)
+            Vector3 horizontal = new Vector3(velocity.X, 0, velocity.Z);
+            if (moving)
             {
-                // Calculate the target forward direction from velocity
-                Vector3 targetForward = Vector3.Normalize(new Vector3(velocity.X, 0, velocity.Z));
-
-                // Smoothly interpolate current forward direction to target direction
-                forward = Vector3.Normalize(Vector3.Lerp(forward, targetForward, rotationSpeed * dt));
-
-                // Update right vector to be perpendicular to forward
-                right = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, forward));
+                Vector3 target = Vector3.Normalize(moveDirection) * (sprintHeld ? SprintSpeed : RunSpeed);
+                float rate = OnGround ? Acceleration : Acceleration * AirControl;
+                horizontal += (target - horizontal) * MathF.Min(rate * dt, 1.0f);
             }
-        }
-
-        public void SetForceDirection(Vector3 direction)
-        {
-            forceDirection = direction;
-        }
-
-        public void RequestJump()
-        {
-            jumpRequested = true;
-        }
-
-        private float GetTargetSpeed()
-        {
-            return currentMode switch
+            else if (OnGround)
             {
-                MovementMode.Walk => walkSpeed,
-                MovementMode.Jog => jogSpeed,
-                MovementMode.Run => runSpeed,
-                MovementMode.Sprint => sprintSpeed,
-                _ => runSpeed
-            };
-        }
-        
-        public void SetMovementMode(int mode)
-        {
-            currentMode = mode switch
-            {
-                0 => MovementMode.Walk,
-                1 => MovementMode.Jog,
-                2 => MovementMode.Run,
-                3 => MovementMode.Sprint,
-                _ => MovementMode.Run
-            };
-        }
+                float speed = horizontal.Length();
+                horizontal = speed > 0.001f
+                    ? horizontal * (MathF.Max(speed - Deceleration * dt, 0.0f) / speed)
+                    : Vector3.Zero;
+            }
 
-        public int GetEntityId()
-        {
-            return entityId;
+            Speed = horizontal.Length();
+            // Horizontal only, so gravity keeps ownership of the vertical velocity.
+            EngineApi.SetHorizontalVelocity(entityId, horizontal.X, horizontal.Z);
         }
     }
 }

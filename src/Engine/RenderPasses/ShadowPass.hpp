@@ -33,7 +33,24 @@ private:
   u32 m_instanceBufferCapacity{ 0 };
   static constexpr u32 kInitialInstanceCapacity = 256;
 
-  // Single-instance buffer for skinned entity draws
+  // Point light shadows: each shadowed light owns a slot of six layers in
+  // "pointShadowArray". A slot is re-rendered only when its light moves or a
+  // static caster within its radius changes, so fixed lamps cost nothing
+  // per frame.
+  struct PointShadowSlot
+  {
+    Entity entity{ 0 };
+    const PointLight* light{ nullptr };
+    glm::vec3 position{ 0.0f };
+    float radius{ 0.0f };
+  };
+  void recordPointShadows(ECSManager& eManager, gfx::CommandBuffer& cmd);
+
+  std::array<PointShadowSlot, LightingUtil::kMaxShadowedPointLights>
+    m_pointSlots{};
+  gfx::PipelineId m_pointPipeline{};
+  gfx::BufferId m_pointInstanceBuffer{};
+  u32 m_pointInstanceCapacity{ 0 };
 };
 
 #endif // SHADOWPASS_H_

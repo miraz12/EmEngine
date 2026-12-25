@@ -206,8 +206,10 @@ BloomPass::Execute(ECSManager& /* eManager */)
   // Stage 2: Progressive downsample through mip chain
   // =========================================================================
   // Set initial resolution and mipLevel=0 for Karis average
-  postProcessUBO.resolution = glm::vec4(
-    static_cast<float>(m_width), static_cast<float>(m_height), 1.0f, 0.005f);
+  postProcessUBO.resolution = glm::vec4(static_cast<float>(m_width),
+                                        static_cast<float>(m_height),
+                                        resources.getExposure(),
+                                        0.005f);
   postProcessUBO.postConfig = glm::ivec4(0, 0, 0, 0); // mipLevel = 0
   resources.flushPostProcessUBO();
 

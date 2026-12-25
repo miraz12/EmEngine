@@ -1,6 +1,7 @@
 #include "GameStateManager.hpp"
 #include "ECS/ECSManager.hpp"
 #include "UIManager.hpp"
+#include "Window.hpp"
 #include <iostream>
 
 void
@@ -25,6 +26,7 @@ GameStateManager::changeState(GameState newState)
             << static_cast<int>(newState) << "\n";
 
   exitState(m_currentState);
+  m_previousState = m_currentState;
   m_currentState = newState;
   enterState(m_currentState);
 }
@@ -39,6 +41,7 @@ void
 GameStateManager::pauseGame()
 {
   if (m_currentState == GameState::Playing) {
+    m_pausedAt = glfwGetTime();
     changeState(GameState::Paused);
   }
 }
@@ -61,6 +64,21 @@ void
 GameStateManager::gameOver()
 {
   changeState(GameState::GameOver);
+}
+
+void
+GameStateManager::handleEscape()
+{
+  // In a browser one Esc press can both release the pointer lock (which
+  // pauses, see Window.cpp) and arrive as a key press: don't let that same
+  // press resume straight away.
+  constexpr double kResumeGuardSeconds = 0.3;
+  if (m_currentState == GameState::Playing) {
+    pauseGame();
+  } else if (m_currentState == GameState::Paused &&
+             glfwGetTime() - m_pausedAt > kResumeGuardSeconds) {
+    resumeGame();
+  }
 }
 
 void
@@ -141,7 +159,7 @@ GameStateManager::setupMainMenuUI()
 {
   std::cout << "[GameStateManager] Setting up Main Menu UI\n";
 
-  if (!m_uiManager->isDocumentVisible("main_menu")) {
+  if (!m_mainMenuReady) {
     if (!m_uiManager->loadDocument("main_menu.rml", "main_menu")) {
       std::cerr << "[GameStateManager] Failed to load main menu\n";
       return;
@@ -152,16 +170,16 @@ GameStateManager::setupMainMenuUI()
       startGame();
     });
 
-    m_uiManager->registerClickCallback("main_menu", "btn-settings", [this]() {
-      std::cout << "[GameStateManager] Settings button clicked!\n";
-      // TODO: Implement settings menu
-    });
-
-    m_uiManager->registerClickCallback("main_menu", "btn-quit", [this]() {
+    m_uiManager->registerClickCallback("main_menu", "btn-quit", []() {
       std::cout << "[GameStateManager] Quit button clicked!\n";
-      // TODO: Implement quit functionality
+      Window::getInstance().close();
     });
+    m_mainMenuReady = true;
   }
+
+  // Render the scene behind the menu. Physics stays off until play starts.
+  ECSManager::getInstance().setRenderGraphics(true);
+  ECSManager::getInstance().setSimulatePhysics(false);
 
   // Show the main menu
   m_uiManager->showDocument("main_menu");
@@ -173,28 +191,35 @@ GameStateManager::setupPlayingUI()
   std::cout << "[GameStateManager] Setting up Playing UI\n";
   ECSManager::getInstance().setSimulatePhysics(true);
   ECSManager::getInstance().setRenderGraphics(true);
-
-  // Disable updating of UI
-  m_uiManager->unsetContext();
 }
 
 void
 GameStateManager::setupPausedUI()
 {
   std::cout << "[GameStateManager] Setting up Paused UI\n";
+  ECSManager::getInstance().setSimulatePhysics(false);
 
-  if (!m_uiManager->loadDocument("pause_menu.rml", "pause_menu")) {
-    std::cout << "[GameStateManager] Pause menu not found, showing main menu\n";
-    m_uiManager->showDocument("main_menu");
-  } else {
-    m_uiManager->showDocument("pause_menu");
+  if (!m_pauseMenuReady) {
+    if (!m_uiManager->loadDocument("pause_menu.rml", "pause_menu")) {
+      std::cerr << "[GameStateManager] Pause menu not found\n";
+      return;
+    }
+    m_uiManager->registerClickCallback(
+      "pause_menu", "btn-resume", [this]() { resumeGame(); });
+    m_uiManager->registerClickCallback(
+      "pause_menu", "btn-menu", [this]() { returnToMainMenu(); });
+    m_uiManager->registerClickCallback(
+      "pause_menu", "btn-quit", []() { Window::getInstance().close(); });
+    m_pauseMenuReady = true;
   }
+  m_uiManager->showDocument("pause_menu");
 }
 
 void
 GameStateManager::setupGameOverUI()
 {
   std::cout << "[GameStateManager] Setting up Game Over UI\n";
+  ECSManager::getInstance().setSimulatePhysics(false);
 
   // Load and show game over screen
   if (!m_uiManager->isDocumentVisible("game_over")) {

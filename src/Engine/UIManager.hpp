@@ -147,9 +147,24 @@ public:
   Rml::Context* getContext() { return m_context; }
 
   /**
-   * @brief Unset the RmlUi context, settings the context to nullptr
+   * @brief Replace an element's content with plain text. Markup characters
+   * (<, >, &) are escaped, so they show literally.
+   * @return true if the document and element were found
    */
-  void unsetContext() { m_context = nullptr; }
+  bool setElementText(const std::string& documentName,
+                      const std::string& elementId,
+                      const std::string& text);
+
+  /**
+   * @brief Set an RCSS property on an element (e.g. "width", "50%")
+   * @return true if the document and element were found
+   */
+  bool setElementProperty(const std::string& documentName,
+                          const std::string& elementId,
+                          const std::string& property,
+                          const std::string& value);
+
+  using ClickCallback = std::function<void()>;
 
   /**
    * @brief Register a click callback for a UI element
@@ -158,7 +173,6 @@ public:
    * @param callback Function to call when element is clicked
    * @return true if callback was registered successfully
    */
-  using ClickCallback = std::function<void()>;
   bool registerClickCallback(const std::string& documentName,
                              const std::string& elementId,
                              ClickCallback callback);
@@ -186,6 +200,9 @@ private:
   private:
     ClickCallback m_callback;
   };
+
+  Rml::Element* findElement(const std::string& documentName,
+                            const std::string& elementId) const;
 
   Rml::Context* m_context = nullptr;
   std::unique_ptr<Rml::RenderInterface> m_renderInterface;

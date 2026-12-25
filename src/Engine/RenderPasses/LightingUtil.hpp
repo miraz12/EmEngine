@@ -7,7 +7,40 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
+#include "Types/LightTypes.hpp"
+
 namespace LightingUtil {
+
+// Point light shadow maps: six faces per light, in layers of one array.
+inline constexpr u32 kMaxShadowedPointLights = 24;
+inline constexpr u32 kPointShadowMapSize = 256; // Matches pbrLight.frag.
+inline constexpr float kPointShadowNear = 0.1f; // Matches pbrLight.frag.
+
+/// Distance at which a point light stops contributing. Always finite and
+/// past the shadow near plane, so it is safe as a shadow far plane.
+inline float
+pointLightRadius(const PointLight& light)
+{
+  constexpr float kMinRadius = kPointShadowNear * 2.0f;
+  constexpr float kMaxRadius = 1000.0f;
+  float radius = light.radius;
+  if (radius <= 0.0f) {
+    // Where 1 / (c + l*d + q*d^2) drops below 5/256 of the brightest channel.
+    const float constant = 1.0f;
+    float maxBrightness =
+      std::fmax(std::fmax(light.color.r, light.color.g), light.color.b);
+    radius = (-light.linear +
+              std::sqrt(light.linear * light.linear -
+                        4 * light.quadratic *
+                          (constant - (256.0f / 5.0f) * maxBrightness))) /
+             std::max(2.0f * light.quadratic, 1e-4f);
+  }
+  // NaN (a light too dim to ever reach the threshold) ends up at the minimum.
+  if (!std::isfinite(radius)) {
+    return std::isnan(radius) ? kMinRadius : kMaxRadius;
+  }
+  return std::clamp(radius, kMinRadius, kMaxRadius);
+}
 
 // Common constants for lighting calculations
 namespace {
@@ -53,7 +86,10 @@ calculateLightSpaceMatrix(const glm::vec3& lightDirection,
 struct CascadeConfig
 {
   static constexpr u32 NUM_CASCADES = 3;
-  static constexpr u32 SHADOW_MAP_SIZE = 512;
+  static constexpr u32 SHADOW_MAP_SIZE = 1024;
+  // Shadows are only rendered this far from the camera. Spreading the
+  // cascades over a long far plane leaves too few texels near the viewer.
+  static constexpr float MAX_SHADOW_DISTANCE = 70.0f;
 
   glm::mat4 lightSpaceMatrices[NUM_CASCADES];
   std::array<float, NUM_CASCADES> cascadeSplits;

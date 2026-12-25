@@ -3,6 +3,7 @@
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #undef int
+#include <bit>
 #include <tiny_gltf.h>
 
 #include "GltfObject.hpp"
@@ -202,11 +203,16 @@ GltfObject::loadTextures(tinygltf::Model& model)
       texInfo.width = static_cast<u32>(image.width);
       texInfo.height = static_cast<u32>(image.height);
       texInfo.format = format;
-      texInfo.mipLevels = 1;
+      // Full mip chain: the material sampler filters trilinearly, and without
+      // mips tiled textures shimmer badly at grazing angles.
+      texInfo.mipLevels = std::max(1u,
+                                   static_cast<u32>(std::bit_width(
+                                     std::max(texInfo.width, texInfo.height))));
       texInfo.initialData = image.image.data();
       texInfo.debugName = texName.c_str();
 
-      resources.createTexture2D(texName, texInfo);
+      gfx::TextureId texture = resources.createTexture2D(texName, texInfo);
+      gfx::GraphicsDevice::getInstance().generateMipmaps(texture);
       m_texIds.push_back(texName);
     }
   }
@@ -271,10 +277,19 @@ GltfObject::loadMeshes(tinygltf::Model& model)
 
         if (attrib.first == "POSITION") {
           const auto* positions = static_cast<const float*>(dataPtr);
+          glm::vec3 lo(std::numeric_limits<float>::max());
+          glm::vec3 hi(std::numeric_limits<float>::lowest());
           for (u32 idx = 0; idx < vertexCount; idx++) {
             vertices[idx].position = glm::vec3(positions[idx * 3 + 0],
                                                positions[idx * 3 + 1],
                                                positions[idx * 3 + 2]);
+            lo = glm::min(lo, vertices[idx].position);
+            hi = glm::max(hi, vertices[idx].position);
+          }
+          if (vertexCount > 0) {
+            newPrim->m_boundsMin = lo;
+            newPrim->m_boundsMax = hi;
+            newPrim->m_hasBounds = true;
           }
           // Collect vertices for collision shape generation
           for (u32 idx = 0; idx < vertexCount; idx++) {

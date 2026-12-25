@@ -10,16 +10,24 @@
   <ItemGroup>
     <DirectPInvoke Include="Engine" />
     <!-- Specify library to link against -->
-    <NativeLibrary Include="../../resources/lib/libEngine.a" Condition="!$(RuntimeIdentifier.StartsWith('win'))" />
-    <NativeLibrary Include="../../resources/lib/librmlui.a" Condition="!$(RuntimeIdentifier.StartsWith('win'))" />
-    <NativeLibrary Include="../../resources/lib/librmlui_debugger.a" Condition="!$(RuntimeIdentifier.StartsWith('win'))" />
+    <NativeLibrary Include="../../resources/lib/libEngine.a" Condition="$(RuntimeIdentifier.StartsWith(linux))" />
+    <NativeLibrary Include="../../resources/lib/librmlui.a" Condition="$(RuntimeIdentifier.StartsWith(linux))" />
+    <NativeLibrary Include="../../resources/lib/librmlui_debugger.a" Condition="$(RuntimeIdentifier.StartsWith(linux))" />
     <NativeLibrary Include="../../resources/lib/libfreetyped.a" Condition="'$(Configuration)' == 'Debug'"/>
     <NativeLibrary Include="../../resources/lib/libfreetype.a" Condition="'$(Configuration)' != 'Debug'"/>
     <NativeLibrary Include="../../resources/lib/Release/Engine.lib" Condition="$(RuntimeIdentifier.StartsWith('win'))" />
     <NativeLibrary Include="user32.lib" Condition="$(RuntimeIdentifier.StartsWith('win'))" />
     <NativeLibrary Include="gdi32.lib" Condition="$(RuntimeIdentifier.StartsWith('win'))" />
-    <NativeLibrary Include="../../resources/lib/libopenal.a" Condition="!$(RuntimeIdentifier.StartsWith('win'))" />
-    <LinkerArg Include="-lstdc++ -lX11 -lGL -lpipewire-0.3 -lpulse -lasound" Condition="!$(RuntimeIdentifier.StartsWith('win'))" />
+    <NativeLibrary Include="../../resources/lib/libopenal.a" Condition="$(RuntimeIdentifier.StartsWith(linux))" />
+    <LinkerArg Include="-lstdc++ -lX11 -lGL -lpipewire-0.3 -lpulse -lasound" Condition="$(RuntimeIdentifier.StartsWith(linux))" />
+    <!-- GLFW dlopens these at runtime. Linking them lets Nix put their
+         directories in the binary's RUNPATH so dlopen can find them; without
+         that GLFW silently falls back. On X11, Xi gives raw mouse motion and
+         Xcursor the hidden cursor that mouse capture needs (XWayland only locks
+         the pointer while it is hidden); without the Wayland ones GLFW can't
+         run natively on Wayland at all. -->
+    <LinkerArg Include="-lXi -lXcursor -lXrandr -lXinerama -lXext -lX11-xcb" Condition="$(RuntimeIdentifier.StartsWith('linux'))" />
+    <LinkerArg Include="-lwayland-client -lwayland-cursor -lwayland-egl -lxkbcommon" Condition="$(RuntimeIdentifier.StartsWith('linux'))" />
   </ItemGroup>
 </Project>
 

@@ -1,0 +1,158 @@
+/* Styles shared by the main, pause and round-over menus. */
+
+@keyframes glow-pulse {
+    from { color: #E8FBFF; }
+    to   { color: #A9ECFF; }
+}
+
+@keyframes rise-in {
+    from { opacity: 0; transform: translateY(24px); }
+    to   { opacity: 1; transform: translateY(0px); }
+}
+
+body {
+    font-family: LatoLatin;
+    font-size: 18px;
+    color: white;
+    width: 100%;
+    height: 100%;
+}
+
+div, p, h1 {
+    display: block;
+}
+
+.eyebrow {
+    font-family: "Chakra Petch";
+    font-weight: 500;
+    font-size: 15px;
+    letter-spacing: 6px;
+    color: #FFC857;
+    margin-bottom: 6px;
+}
+
+.display-title {
+    font-family: "Chakra Petch";
+    font-weight: bold;
+    text-transform: uppercase;
+    color: #E8FBFF;
+    font-effect: glow(2px 18px 0px 0px #3FD8FFA0);
+    margin: 0;
+    animation: 2.6s quadratic-in-out infinite alternate glow-pulse;
+}
+
+.rule {
+    height: 2px;
+    margin-top: 6px;
+    decorator: linear-gradient(90deg, #3FD8FFFF 0%, #3FD8FF90 60%, #3FD8FF00 100%);
+}
+
+.menu-button {
+    display: block;
+    font-family: "Chakra Petch";
+    font-weight: 500;
+    width: 320px;
+    height: 28px;
+    padding: 15px 24px;
+    font-size: 21px;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    color: #CFEFFF;
+    background-color: #0A1622C0;
+    border-width: 1px 1px 1px 4px;
+    border-color: #3FD8FF40 #3FD8FF40 #3FD8FF40 #3FD8FF;
+    text-align: left;
+    /* box-shadow is left out: RmlUi can't animate it, so the glow snaps on. */
+    transition: padding-left padding-right background-color color 0.18s cubic-out;
+}
+
+.menu-button .index {
+    font-size: 14px;
+    letter-spacing: 2px;
+    color: #FFC857;
+    padding-right: 20px;
+}
+
+.menu-button:hover {
+    /* Slide the label right without changing the button's width. */
+    padding-left: 38px;
+    padding-right: 10px;
+    color: #04121C;
+    background-color: #3FD8FFE0;
+    box-shadow: #3FD8FF90 0px 0px 22px 0px;
+}
+
+.menu-button:hover .index {
+    color: #04121C;
+}
+
+.menu-button:active {
+    background-color: #9CEBFF;
+}
+
+.primary {
+    border-left-color: #FFC857;
+}
+
+.primary:hover {
+    background-color: #FFC857E8;
+    box-shadow: #FFC85790 0px 0px 22px 0px;
+}
+
+.danger:hover {
+    background-color: #FF6B4AE0;
+    box-shadow: #FF6B4A90 0px 0px 22px 0px;
+}
+
+.overlay {
+    width: 100%;
+    height: 100%;
+    background-color: #03060BB8;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.panel {
+    width: 480px;
+    padding: 36px 44px 40px 44px;
+    background-color: #07101AF0;
+    border-top: 2px #3FD8FF;
+    box-shadow: #000000B0 0px 24px 60px 0px;
+    animation: 0.35s cubic-out rise-in;
+}
+
+.panel .display-title {
+    font-size: 54px;
+    letter-spacing: 5px;
+}
+
+.panel .detail {
+    font-size: 19px;
+    color: #A8BBD3;
+    margin-top: 14px;
+    margin-bottom: 34px;
+}
+
+.panel .buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.panel .menu-button {
+    /* Fills the panel: 480 content - 2 * 24 padding - (4 + 1) borders. */
+    width: 427px;
+}
+
+.key {
+    font-family: "Chakra Petch";
+    font-weight: 500;
+    font-size: 13px;
+    letter-spacing: 2px;
+    color: #CFEFFF;
+    padding: 3px 7px;
+    border: 1px #3FD8FF60;
+    border-radius: 3px;
+    margin-right: 6px;
+}

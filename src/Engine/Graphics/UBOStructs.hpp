@@ -31,21 +31,25 @@ static_assert(sizeof(CameraUBO) == 208, "CameraUBO size mismatch");
 struct alignas(16) PointLightData
 {
   glm::vec4 positionRadius; // xyz = position, w = radius
-  glm::vec4 colorIntensity; // xyz = color, w = unused
+  glm::vec4 colorIntensity; // xyz = color, w = shadow slot (-1 = none)
   glm::vec4 attenuation; // x = constant, y = linear, z = quadratic, w = unused
 };
 static_assert(sizeof(PointLightData) == 48, "PointLightData size mismatch");
 
+/// Must match NR_POINT_LIGHTS in pbrLight.frag.
+inline constexpr u32 kMaxPointLights = 48;
+
 /// Lighting data - directional light + point lights.
-/// std140 layout - 528 bytes
+/// std140 layout - 32 + 48 * kMaxPointLights + 16 bytes
 struct alignas(16) LightingUBO
 {
-  glm::vec4 dirLightDirection;    // xyz = direction, w = unused
-  glm::vec4 dirLightColor;        // xyz = color, w = intensity
-  PointLightData pointLights[10]; // 480 bytes (10 * 48)
+  glm::vec4 dirLightDirection; // xyz = direction, w = ambient (IBL) scale
+  glm::vec4 dirLightColor;     // xyz = color, w = intensity
+  PointLightData pointLights[kMaxPointLights];
   glm::ivec4 lightConfig; // x = numPointLights, y = debugView, zw = unused
 };
-static_assert(sizeof(LightingUBO) == 528, "LightingUBO size mismatch");
+static_assert(sizeof(LightingUBO) == 48 + 48 * kMaxPointLights,
+              "LightingUBO size mismatch");
 
 /// PBR material properties.
 /// std140 layout - 64 bytes

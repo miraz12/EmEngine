@@ -1,0 +1,22 @@
+<rml>
+<head>
+    <title>Paused</title>
+    <link type="text/rcss" href="menu_common.rcss"/>
+</head>
+<body>
+    <!-- Buttons are wired by GameStateManager::setupPausedUI; Esc also resumes. -->
+    <div class="overlay">
+        <div class="panel">
+            <p class="eyebrow"></p>
+            <h1 class="display-title">Paused</h1>
+            <div class="rule"></div>
+            <p class="detail">Press <span class="key">ESC</span> to resume.</p>
+            <div class="buttons">
+                <button id="btn-resume" class="menu-button primary"><span class="index">01</span>Resume</button>
+                <button id="btn-menu" class="menu-button"><span class="index">02</span>Main menu</button>
+                <button id="btn-quit" class="menu-button danger"><span class="index">03</span>Quit</button>
+            </div>
+        </div>
+    </div>
+</body>
+</rml>

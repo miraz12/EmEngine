@@ -2,6 +2,7 @@
 #include "ECS/Components/CameraComponent.hpp"
 #include <ECS/ECSManager.hpp>
 #include <ECS/Systems/PhysicsSystem.hpp>
+#include <GameStateManager.hpp>
 #include <algorithm>
 #include <ranges>
 
@@ -36,10 +37,14 @@ InputManager::update(float dt)
   // float camSpeed = 1.f;
   // float moveSpeed = 0.25f;
   ECSManager& ecsManager = ECSManager::getInstance();
-  if (m_keys.at(KEY::O)) {
-    ecsManager.setSimulatePhysics(ecsManager.getSimulatePhysics() ? false
-                                                                  : true);
+  // Toggle once per press, not on every frame the key is held, and only in
+  // play: menus set the physics flag themselves.
+  static bool oWasDown = false;
+  if (m_keys.at(KEY::O) && !oWasDown &&
+      GameStateManager::getInstance().isPlaying()) {
+    ecsManager.setSimulatePhysics(!ecsManager.getSimulatePhysics());
   }
+  oWasDown = m_keys.at(KEY::O);
 
   // Handle object picking when mouse is clicked
   static bool pressed = true;

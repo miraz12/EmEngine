@@ -147,6 +147,14 @@ public:
   void flushTransformUBO();
   void flushPostProcessUBO();
 
+  /// Scene exposure applied before tone mapping (1.0 = neutral).
+  [[nodiscard]] float getExposure() const { return m_exposure; }
+  void setExposure(float exposure) { m_exposure = exposure; }
+
+  /// Scale on image-based ambient lighting (1.0 = full environment light).
+  [[nodiscard]] float getAmbientIntensity() const { return m_ambientIntensity; }
+  void setAmbientIntensity(float intensity) { m_ambientIntensity = intensity; }
+
   /// Bind a shader's uniform block to a standard UBO binding point.
   /// Call this once per shader that uses UBOs.
   /// @param program Shader program handle
@@ -372,6 +380,8 @@ private:
   MaterialUBO m_materialUBOData{};
   TransformUBO m_transformUBOData{};
   PostProcessUBO m_postProcessUBOData{};
+  float m_exposure{ 1.0f };
+  float m_ambientIntensity{ 1.0f };
 
   bool m_initialized{ false };
 

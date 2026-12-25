@@ -183,6 +183,21 @@ public:
   bool getSimulatePhysics() const { return m_simulatePhysics; }
   bool getRenderGraphics() const { return m_renderGraphics; }
   i32 getDebugView() const { return m_debugView; }
+  // Static shadow casters that were added, removed or unflagged since the
+  // last call, as world-space bounding spheres (xyz = centre, w = radius).
+  // A negative radius means "anything may have changed". Point-light shadow
+  // maps covering a sphere are re-rendered.
+  void markStaticShadowChange(Entity entity);
+  void markIfStaticShadowCaster(Entity entity);
+  // Change entry meaning "anything may have changed".
+  static inline const glm::vec4 kStaticShadowEverything{ 0.0f,
+                                                         0.0f,
+                                                         0.0f,
+                                                         -1.0f };
+  std::vector<glm::vec4> takeStaticShadowChanges()
+  {
+    return std::exchange(m_staticShadowChanges, {});
+  }
 
   // Mutable refs for ImGui widget binding
   bool& refSimulatePhysics() { return m_simulatePhysics; }
@@ -236,6 +251,7 @@ private:
   bool m_simulatePhysics{ false };
   bool m_renderGraphics{ false };
   i32 m_debugView{ 0 };
+  std::vector<glm::vec4> m_staticShadowChanges;
 
   // Entity ID reuse system
   std::queue<Entity> m_availableEntityIds;

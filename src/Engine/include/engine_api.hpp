@@ -19,6 +19,33 @@ extern "C"
     MapLoader::getInstance().loadMap(filename, tileSize);
   }
 
+  // Parse a map without spawning the default cube walls and floor.
+  void LoadMapLayout(const char* filename, float tileSize)
+  {
+    if (!filename) {
+      return;
+    }
+    MapLoader::getInstance().loadLayout(filename, tileSize);
+  }
+
+  // Map queries (valid after LoadMap or LoadMapLayout). Tile (x, z) is
+  // centred at world position
+  // ((x + 0.5 - width / 2) * tileSize, (z + 0.5 - height / 2) * tileSize).
+  int Map_GetWidth()
+  {
+    return MapLoader::getInstance().getWidth();
+  }
+
+  int Map_GetHeight()
+  {
+    return MapLoader::getInstance().getHeight();
+  }
+
+  int Map_GetTile(int x, int z)
+  {
+    return MapLoader::getInstance().getTile(x, z);
+  }
+
   void PauseAnimation(unsigned int entity);
   void StartAnimation(unsigned int entity);
   void SetAnimationIndex(unsigned int entity, unsigned int idx);
@@ -96,6 +123,8 @@ extern "C"
   // Physics API
   void SetGravity(float x, float y, float z);
   void SetSimulatePhysics(bool simulate);
+  // Rebuild the broad phase after adding many static bodies at once.
+  void OptimizePhysicsBroadPhase();
   void SetPhysicsTransform(unsigned int entity,
                            float posX,
                            float posY,
@@ -133,6 +162,20 @@ extern "C"
                               float dirZ);
   void SetPointLightColor(unsigned int entity, float r, float g, float b);
   void SetPointLightPosition(unsigned int entity, float x, float y, float z);
+  // Distance at which a point light fades to nothing (0 = derive from colour).
+  void SetPointLightRadius(unsigned int entity, float radius);
+  // Give a point light a shadow map. Only entities marked with
+  // SetStaticShadowCaster block it, and the map is re-rendered only when the
+  // light moves or a static caster near it changes, so this suits fixed lamps
+  // rather than moving lights.
+  void SetPointLightShadows(unsigned int entity, bool enabled);
+  // Mark geometry that never moves as an occluder for point-light shadows.
+  void SetStaticShadowCaster(unsigned int entity, bool enabled);
+
+  // Scene exposure applied before tone mapping (1.0 = neutral)
+  void SetExposure(float exposure);
+  // Scale on image-based ambient lighting (1.0 = full environment light)
+  void SetAmbientIntensity(float intensity);
 
   // Particles API
   void AddParticlesComponent(unsigned int entity,
@@ -154,6 +197,8 @@ extern "C"
   // Input / Window API
   void SetCursorMode(int mode);
   void GetWindowSize(int* outWidth, int* outHeight);
+  // Save the next presented frame (scene + UI) as a PNG.
+  void SaveScreenshot(const char* path);
 
   // UI API functions
   bool UI_LoadDocument(const char* path, const char* name)
@@ -179,6 +224,29 @@ extern "C"
   bool UI_IsDocumentVisible(const char* name)
   {
     return UIManager::getInstance().isDocumentVisible(name);
+  }
+
+  bool UI_SetElementText(const char* documentName,
+                         const char* elementId,
+                         const char* text)
+  {
+    if (!documentName || !elementId || !text) {
+      return false;
+    }
+    return UIManager::getInstance().setElementText(
+      documentName, elementId, text);
+  }
+
+  bool UI_SetElementProperty(const char* documentName,
+                             const char* elementId,
+                             const char* property,
+                             const char* value)
+  {
+    if (!documentName || !elementId || !property || !value) {
+      return false;
+    }
+    return UIManager::getInstance().setElementProperty(
+      documentName, elementId, property, value);
   }
 
   // Callback type for UI and state events
@@ -221,6 +289,13 @@ extern "C"
   int GameState_GetCurrentState()
   {
     return static_cast<int>(GameStateManager::getInstance().getCurrentState());
+  }
+
+  // The state before the current one, e.g. to tell resuming from a pause
+  // apart from starting a new game in a GameState_OnEnterPlaying callback.
+  int GameState_GetPreviousState()
+  {
+    return static_cast<int>(GameStateManager::getInstance().getPreviousState());
   }
 
   bool GameState_IsPlaying()
@@ -269,6 +344,7 @@ extern "C"
     while (Core::getInstance().open()) {
       Game_Update();
     }
+    Core::getInstance().shutdown();
 #endif
   }
 };
